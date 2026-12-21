@@ -1,0 +1,127 @@
+import json
+import re
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from pinest.generate import generate
+from pinest.parts import BASE, ROOT, PartError, base_parts, load_part
+from pinest.settings import Link, Settings
+
+# Nothing like the defaults, so a default that slips through shows.
+OTHER = Settings(ip="10.20.30.40", interface="eth0", router="10.20.30.1", domain="nest.example.com")
+
+GAME = """
+id = "game"
+name = "Game"
+the = "the game"
+unit = "game.service"
+port = 25565
+check = "tcp://127.0.0.1:25565"
+restart = "Everyone playing is disconnected."
+[home_page]
+description = "A game."
+"""
+
+
+def app(text=GAME):
+    folder = Path(tempfile.mkdtemp()) / "apps" / "game"
+    folder.mkdir(parents=True)
+    (folder / "part.toml").write_text(text, encoding="utf-8")
+    return load_part(folder)
+
+
+def files(settings=OTHER, extra=()):
+    return generate(settings, [*base_parts(settings), *extra])
+
+
+class GenerateTest(unittest.TestCase):
+    def lists(self, made):
+        return [json.loads(made[f"/etc/pinest/generated/{n}.json"]) for n in ("home", "dashboard")]
+
+    def test_everything_comes_from_the_settings(self):
+        for path, content in files().items():
+            with self.subTest(path):
+                self.assertNotRegex(path + content, r"192\.168\.|home\.internal|\{domain\}")
+                self.assertTrue(content.endswith("\n"))
+                self.assertNotIn("\r", content)
+
+    def test_caddy(self):
+        made = files()
+        first = lambda name: re.search(r"^http://\S+", made[f"/etc/caddy/pinest/{name}.caddy"], re.M)[0]
+        self.assertEqual([first(n) for n in ("home", "pihole", "dashboard")],
+                         ["http://nest.example.com", "http://pihole.nest.example.com", "http://dashboard.nest.example.com"])
+        self.assertIn("root * /opt/pinest/base/home/web/dist\n", made["/etc/caddy/pinest/home.caddy"])
+        self.assertIn("frame-ancestors 'none'", made["/etc/caddy/pinest/dashboard.caddy"])
+        for content in (v for k, v in made.items() if k.endswith(".caddy")):
+            self.assertEqual(content.count("{"), content.count("}"))
+
+    def test_dns(self):
+        made = files()
+        pihole = json.loads(made["/etc/pinest/generated/pihole.json"])
+        self.assertEqual(pihole["misc.dnsmasq_lines"], ["address=/nest.example.com/10.20.30.40", "local=/nest.example.com/"])
+        self.assertEqual(pihole["dns.upstreams"], ["127.0.0.1#5335"])
+        self.assertEqual(made["/etc/unbound/unbound.conf.d/pinest.conf"].count("forward-addr:"), 4)
+        one = files(replace(OTHER, providers=("quad9",)))["/etc/unbound/unbound.conf.d/pinest.conf"]
+        self.assertNotIn("cloudflare", one)
+        self.assertEqual(one.count("forward-addr:"), 2)
+
+    def test_without_encryption_pihole_asks_the_providers_itself(self):
+        made = files(replace(OTHER, encrypted=False, providers=("cloudflare",)))
+        self.assertNotIn("/etc/unbound/unbound.conf.d/pinest.conf", made)
+        self.assertEqual(json.loads(made["/etc/pinest/generated/pihole.json"])["dns.upstreams"], ["1.1.1.1", "1.0.0.1"])
+        self.assertNotIn("unbound", str(self.lists(made)) + made["/etc/polkit-1/rules.d/50-pinest.rules"])
+
+    def test_without_the_dashboard(self):
+        made = files(replace(OTHER, dashboard=False))
+        self.assertNotIn("/etc/caddy/pinest/dashboard.caddy", made)
+        self.assertNotIn("dashboard", made["/etc/pinest/generated/home.json"])
+        # The watchdog stays, and may restart what's left.
+        self.assertNotIn("pinest-dashboard", made["/etc/polkit-1/rules.d/50-pinest.rules"])
+        self.assertIn("pihole-FTL.service", made["/etc/polkit-1/rules.d/50-pinest.rules"])
+
+    def test_system_choices(self):
+        made = files(replace(OTHER, wifi_power_saving=True, security_updates=False))
+        self.assertFalse([p for p in made if "NetworkManager" in p or "apt" in p])
+
+    def test_the_dashboard_may_restart_exactly_what_it_lists(self):
+        made = files(extra=[app()])
+        units = json.loads(re.search(r"var units = (\[.*\]);", made["/etc/polkit-1/rules.d/50-pinest.rules"])[1])
+        self.assertEqual(units, [s["unit"] for s in self.lists(made)[1]])
+        self.assertIn("game.service", units)
+
+    def test_an_app_that_is_not_a_website(self):
+        made = files(extra=[app()])
+        self.assertNotIn("/etc/caddy/pinest/game.caddy", made)
+        self.assertEqual(self.lists(made)[0][-1], {
+            "id": "game", "name": "Game", "description": "A game.", "address": "game.nest.example.com:25565",
+            "check": "tcp://127.0.0.1:25565"})
+
+    def test_links_get_their_own_id_and_check(self):
+        links = (Link("Printer", "http://10.20.30.9"), Link("Printer!", "https://nas:8443/x"), Link("打印", "https://[fd00::1]/"))
+        made = self.lists(files(replace(OTHER, links=links)))[0][-3:]
+        self.assertEqual([e["id"] for e in made], ["link-printer", "link-printer-2", "link-3"])
+        self.assertEqual([e["check"] for e in made], ["tcp://10.20.30.9:80", "tcp://nas:8443", "tcp://[fd00::1]:443"])
+
+    def test_clashes_are_refused(self):
+        for old, new, what in (('"game"', '"home"', "id"), ("25565\ncheck", "9001\ncheck", "port")):
+            with self.subTest(what), self.assertRaisesRegex(ValueError, f"same {what}"):
+                files(extra=[app(GAME.replace(old, new))])
+
+
+class PartsTest(unittest.TestCase):
+    def test_every_part_in_the_base_loads(self):
+        self.assertEqual({p.parent.name for p in (ROOT / "base").glob("*/part.toml")}, set(BASE))
+        self.assertEqual(len(base_parts(OTHER)), len(BASE))
+
+    def test_mistakes_are_refused(self):
+        for old, new in (('unit = "game.service"', 'unit = "game.service; x"'), ('unit = "game.service"', 'unit = "*.service"'),
+                         ("port = 25565", "port = 99999"), ("port = 25565", "prot = 25565"), ('the = "the game"', ""),
+                         ('id = "game"', 'id = "../x"'), ("port = 25565", "")):
+            with self.subTest(new), self.assertRaises(PartError):
+                app(GAME.replace(old, new))
+
+
+if __name__ == "__main__":
+    unittest.main()

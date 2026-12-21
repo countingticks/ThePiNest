@@ -1,0 +1,20 @@
+[Unit]
+Description=ThePiNest home page API
+After=network-online.target
+Wants=network-online.target
+# After a crash: wait 5 s and try again, stop after 5 starts within 5 minutes.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/pinest/base/home/server/server.py
+EnvironmentFile=/etc/pinest/generated/home.env
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

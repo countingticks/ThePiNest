@@ -1,0 +1,6 @@
+id = "web"
+name = "Web server"
+the = "the web server"
+unit = "caddy.service"
+check = "http://127.0.0.1:80/"
+restart = "Every {domain} page, including this one, drops for a few seconds."

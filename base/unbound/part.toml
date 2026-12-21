@@ -1,0 +1,6 @@
+id = "unbound"
+name = "DNS lookups (Unbound)"
+the = "Unbound"
+unit = "unbound.service"
+check = "dns://127.0.0.1:5335"
+restart = "Pi-hole can't look up new addresses for a few seconds. Devices may use the backup DNS meanwhile."

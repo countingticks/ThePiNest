@@ -1,0 +1,15 @@
+id = "pihole"
+name = "Pi-hole"
+the = "Pi-hole"
+unit = "pihole-FTL.service"
+check = "dns://127.0.0.1:53"
+restart = "Ad blocking and DNS stop for a few seconds. Devices may use the backup DNS meanwhile."
+
+[web]
+subdomain = "pihole"
+port = 8081
+start = "/admin/"
+
+[home_page]
+description = "Blocks ads and trackers for every device."
+check = "http://localhost:8081/admin/"

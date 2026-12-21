@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/source-serif-4/opsz.css";
+
+@custom-variant phone (@media (max-width: 600px));
+
+@theme inline {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", Georgia, serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-line: var(--line);
+  --color-ring: var(--ring);
+
+  --color-band: var(--band);
+  --color-panel: var(--panel);
+  --color-over: var(--over);
+  --color-idle: var(--idle);
+  --color-logs: var(--logs);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+}
+
+:root {
+  --background: #141413;
+  --foreground: #faf9f5;
+  --card: #ffffff;
+  --card-foreground: #141413;
+  --popover: #30302e;
+  --primary: #faf9f5;
+  --primary-foreground: #141413;
+  --muted: rgb(250 249 245 / 0.1);
+  --muted-foreground: #b0aea5;
+  --destructive: #8a2c17;
+  --border: rgb(250 249 245 / 0.16);
+  --line: rgb(250 249 245 / 0.3);
+  --ring: #d97757;
+
+  --band: #262624;
+  --panel: #ebc9b8;
+  --over: #f0a58a;
+  --idle: #d5d3ca;
+  --logs: #f5f3ec;
+}
+
+/* White surfaces on the dark page (the service list, its menus and dialogs) swap the shared tokens. */
+.surface-light {
+  --foreground: #141413;
+  --popover: #ffffff;
+  --primary: #141413;
+  --primary-foreground: #faf9f5;
+  --muted: #f0eee6;
+  --muted-foreground: #5e5d59;
+  --border: rgb(31 30 29 / 0.12);
+  --line: rgb(31 30 29 / 0.25);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { color-scheme: dark; }
+  body { @apply bg-background font-sans text-foreground antialiased; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

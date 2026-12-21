@@ -1,0 +1,63 @@
+# Working on ThePiNest
+
+ThePiNest sets up a home server on a Raspberry Pi: Pi-hole, encrypted DNS through Unbound, Caddy, a home page and a dashboard.
+**Status:** early development. `pinest` reads one settings file, generates every config from it, installs everything and can undo it.
+It has been tested on a clean Debian 13 (x86, in WSL), not on a real Pi yet.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `machine.py` does every change to files and services. `setup.py` asks the questions, `network.py` finds the address and router, `doctor.py` tests and advises |
+| `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
+| `docs/` | The guide, and this page. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
+| `base/*/part.toml` | What each part needs around it, see below |
+| `tests/` | Tests for `pinest/` |
+| `base/home`, `base/dashboard` | `server/` is a Python API on localhost, `web/` is the page |
+| `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
+| `base/system` | Settings of the Pi itself. Done by `install.py` |
+
+On the Pi: the release in `/opt/pinest`, settings in `/etc/pinest`, generated files in `/etc/pinest/generated`, and how everything was before
+in `/var/lib/pinest`, for undo.
+
+## part.toml
+
+One per part of the base, and later one per app. The web address, home page entry, dashboard entry, watchdog check and restart
+permission all come from it.
+
+| Setting | What it does |
+|---|---|
+| `id`, `name` | Unique short name, and the name people see |
+| `the` | The name in the middle of a sentence, such as `the home page` |
+| `unit` | The systemd unit, ending in `.service`. The dashboard may restart it |
+| `check` | What must answer: `http://…`, `tcp://host:port` or `dns://ip:port` |
+| `restart` | What a restart does, shown before confirming. `{domain}` becomes the home's domain |
+| `port` | Only for things that aren't websites, such as a game server |
+| `[web]` | A website: `subdomain` and `port`. `start` is the path to open first. With `files`, Caddy serves that folder and sends only `/api` to the port. `strict` adds security headers |
+| `[home_page]` | Lists it on the home page: `description`, and its own `name` or `check` if they differ |
+
+## Commands
+
+```
+python -m unittest discover tests -t .              # tests for pinest/
+python -m pinest generate pinest/pinest.example.toml out    # writes every generated file into out/, to look at
+cd base/dashboard/server && python -m unittest     # the dashboard's tests; the same in base/home/server
+npm --prefix base/home/web ci                      # exact packages; the same for base/dashboard/web
+npm --prefix base/home/web run build               # type-checks and writes web/dist; the same for base/dashboard/web
+python base/dashboard/server/sample.py             # the dashboard's API with made-up data, then:
+npm --prefix base/dashboard/web run dev
+```
+
+## Rules
+
+- The house must never lose internet because of the Pi. Test DNS before switching to it, and switch back if the test fails.
+- `apply` can run any number of times. What it changes must show in `plan()`, so a second run has an empty plan, and must go back with `undo`.
+- Change files only through `Machine.manage`, which remembers what was there.
+- `doctor` never changes anything, and its report can be shared: no passwords, MAC addresses or names someone looked up.
+- Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
+- Python uses the standard library only. Don't add dependencies without asking.
+- Servers listen on localhost and never run as root. Caddy is what the network sees.
+- No passwords, tokens or personal details in the repository. Passwords go in files on the Pi that only root and their service can read.
+- Lookups through `127.0.0.1` skip ad blocking. To test blocking, ask the Pi's network address.
+- Pages: plain rows instead of card grids, colour only when it means something, no emojis, fonts bundled and never loaded from the web.
+- Files that go to the Pi keep LF line endings.

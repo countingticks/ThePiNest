@@ -1,0 +1,14 @@
+/private/
+
+CLAUDE.md
+AGENTS.md
+
+node_modules/
+dist/
+/out/
+__pycache__/
+*.tsbuildinfo
+*.tar.gz
+.env*
+.claude/settings.local.json
+CLAUDE.local.md

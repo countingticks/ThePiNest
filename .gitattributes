@@ -1,0 +1,3 @@
+# Scripts run on the Pi, so line endings stay LF on Windows too
+* text=auto eol=lf
+*.woff2 binary

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "pihole",
+    "name": "Pi-hole",
+    "the": "Pi-hole",
+    "unit": "pihole-FTL.service",
+    "check": "dns://127.0.0.1:53",
+    "restart": "Ad blocking and DNS stop for a few seconds. Devices may use the backup DNS meanwhile."
+  },
+  {
+    "id": "unbound",
+    "name": "DNS lookups (Unbound)",
+    "the": "Unbound",
+    "unit": "unbound.service",
+    "check": "dns://127.0.0.1:5335",
+    "restart": "Pi-hole can't look up new addresses for a few seconds. Devices may use the backup DNS meanwhile."
+  },
+  {
+    "id": "home",
+    "name": "Home page",
+    "the": "the home page",
+    "unit": "pinest-home.service",
+    "check": "http://127.0.0.1:9000/api/services",
+    "restart": "The service list on the home page is unavailable for a few seconds."
+  },
+  {
+    "id": "web",
+    "name": "Web server",
+    "the": "the web server",
+    "unit": "caddy.service",
+    "check": "http://127.0.0.1:80/",
+    "restart": "Every home.internal page, including this one, drops for a few seconds."
+  },
+  {
+    "id": "dashboard",
+    "name": "Dashboard",
+    "the": "the dashboard",
+    "unit": "pinest-dashboard.service",
+    "check": "http://127.0.0.1:9001/api/status",
+    "restart": "This page loses its connection for a few seconds."
+  }
+]

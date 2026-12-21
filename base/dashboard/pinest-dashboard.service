@@ -1,0 +1,45 @@
+[Unit]
+Description=ThePiNest dashboard API
+After=network-online.target
+Wants=network-online.target
+# After a crash: wait 5 s and try again, stop after 5 starts within 5 minutes.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/pinest/base/dashboard/server/server.py
+EnvironmentFile=/etc/pinest/generated/dashboard.env
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+
+# Not root. The polkit rule 50-pinest.rules lets this user restart the listed units and reboot, nothing else.
+User=pinest
+# Reading service logs, and the power flags from vcgencmd
+SupplementaryGroups=systemd-journal video
+# /var/lib/pinest-dashboard: 7 days of history, recent actions and sessions
+StateDirectory=pinest-dashboard
+StateDirectoryMode=0700
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# The video group opens more devices than vcgencmd needs, so allow only that one.
+DevicePolicy=closed
+DeviceAllow=/dev/vcio_gencmd rw
+ProtectControlGroups=yes
+# ProtectKernelModules stays off: it hides /lib/modules, which tells whether a newer kernel waits for a restart.
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

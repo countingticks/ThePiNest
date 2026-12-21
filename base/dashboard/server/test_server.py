@@ -1,0 +1,504 @@
+"""Run: python -m unittest -v   (works on any computer, uses the sample data)"""
+
+import http.client
+import json
+import socket
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import auth
+import pi
+import sample
+import server
+import watchdog
+from history import History
+from pihole import Pihole, PiholeError
+
+ORIGIN = "http://dashboard.home.internal"
+
+
+class Api(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.dash = sample.make(self.folder.name)
+        self.dash.look()
+        server.GOING_AWAY_AFTER = 0
+
+        class Handler(server.Handler):
+            dashboard = self.dash
+            origins = {ORIGIN}
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.addCleanup(self.http.server_close)
+        self.addCleanup(self.http.shutdown)
+        self.cookie = None
+
+    def call(self, method, path, body=None, **headers):
+        conn = http.client.HTTPConnection(*self.http.server_address, timeout=10)
+        if method == "POST":
+            headers = {"Origin": ORIGIN, "Content-Type": "application/json", **headers}
+        if self.cookie:
+            headers["Cookie"] = self.cookie
+        headers = {k.replace("_", "-"): v for k, v in headers.items() if v is not None}
+        conn.request(method, path, json.dumps(body if body is not None else {}) if method == "POST" else None, headers)
+        res = conn.getresponse()
+        data = json.loads(res.read())
+        self.set_cookie = res.getheader("Set-Cookie")
+        conn.close()
+        return res.status, data
+
+    def sign_in(self):
+        code, _ = self.call("POST", "/api/sign-in", {"password": sample.PASSWORD})
+        self.assertEqual(code, 200)
+        self.cookie = self.set_cookie.split(";")[0]
+
+    def wait(self, what, seconds=12):
+        end = time.time() + seconds
+        while time.time() < end:
+            if what():
+                return
+            time.sleep(0.05)
+        self.fail("took too long")
+
+    def test_signed_out_sees_no_private_things(self):
+        code, body = self.call("GET", "/api/status")
+        self.assertEqual(code, 200)
+        self.assertFalse(body["signedIn"])
+        self.assertNotIn("actions", body)
+        self.assertNotIn("domains", body["pihole"])
+        self.assertNotIn("devices", body["pihole"])
+        self.assertEqual(body["pihole"]["total"], 18432)
+        self.assertEqual([s["id"] for s in body["services"]], ["pihole", "unbound", "home", "web", "dashboard"])
+
+    def test_signed_out_can_do_nothing(self):
+        self.assertEqual(self.call("GET", "/api/logs?service=home")[0], 401)
+        for path, body in (("/api/restart", {"service": "home"}), ("/api/restart-pi", {}), ("/api/blocking", {"minutes": 5}),
+                           ("/api/sign-out", {})):
+            self.assertEqual(self.call("POST", path, body)[0], 401, path)
+        self.assertEqual(self.dash.busy, set())
+        self.assertIsNone(self.dash.pending)
+
+    def test_signed_in(self):
+        self.sign_in()
+        self.assertIn("HttpOnly", self.set_cookie)
+        self.assertIn("SameSite=Strict", self.set_cookie)
+        _, body = self.call("GET", "/api/status")
+        self.assertTrue(body["signedIn"])
+        self.assertEqual(len(body["actions"]), 3)
+        self.assertEqual(len(body["pihole"]["domains"]), 5)
+        self.assertEqual(self.call("GET", "/api/logs?service=home")[0], 200)
+        self.call("POST", "/api/sign-out")
+        self.assertFalse(self.call("GET", "/api/status")[1]["signedIn"])
+
+    def test_other_origins_are_refused(self):
+        self.sign_in()
+        for origin in (None, "null", "http://pihole.home.internal", "http://dashboard.home.internal.evil.example"):
+            self.assertEqual(self.call("POST", "/api/restart-pi", Origin=origin)[0], 403, origin)
+        self.assertEqual(self.call("POST", "/api/restart-pi", Content_Type="text/plain")[0], 400)
+        self.assertIsNone(self.dash.pending)
+
+    def test_only_listed_services(self):
+        self.sign_in()
+        for name in ("ssh.service", "caddy.service", "", None, ["home"], "home; reboot"):
+            self.assertEqual(self.call("POST", "/api/restart", {"service": name})[0], 404, name)
+        self.assertEqual(self.call("GET", "/api/logs?service=ssh")[0], 404)
+        for minutes in (1, -5, 5.0, True, "5", None):
+            self.assertEqual(self.call("POST", "/api/blocking", {"minutes": minutes})[0], 400, minutes)
+
+    def test_attempts_are_limited_per_address(self):
+        wrong = lambda ip: self.call("POST", "/api/sign-in", {"password": "nope"}, X_Forwarded_For=ip)
+        for _ in range(4):
+            self.assertEqual(wrong("192.168.0.9")[0], 401)
+        code, body = wrong("192.168.0.9")
+        self.assertEqual((code, body["seconds"]), (429, 300))
+        code, _ = self.call("POST", "/api/sign-in", {"password": sample.PASSWORD}, X_Forwarded_For="192.168.0.9")
+        self.assertEqual(code, 429)
+        # A made-up address in front of the real one doesn't help.
+        self.assertEqual(wrong("1.2.3.4, 192.168.0.9")[0], 429)
+        self.assertEqual(wrong("192.168.0.10")[0], 401)
+
+    def test_restart_works(self):
+        self.sign_in()
+        self.dash.system.set("home-down")
+        self.dash.look()
+        home = lambda: next(s for s in self.call("GET", "/api/status")[1]["services"] if s["id"] == "home")
+        self.assertEqual(home()["state"], "failed")
+        self.assertEqual(self.call("POST", "/api/restart", {"service": "home"})[0], 202)
+        self.assertEqual(self.call("POST", "/api/restart", {"service": "home"})[0], 409)
+        self.assertEqual(home()["state"], "restarting")
+        self.wait(lambda: home()["state"] == "running")
+        self.assertEqual(self.dash.actions[0]["what"], "Restarted the home page")
+
+    def test_restart_fails(self):
+        self.sign_in()
+        self.dash.system.set("wont-start")
+        self.call("POST", "/api/restart", {"service": "home"})
+        self.wait(lambda: not self.dash.busy)
+        home = next(s for s in self.dash.status(True)["services"] if s["id"] == "home")
+        self.assertEqual((home["state"], home["restartFailed"]), ("failed", True))
+        self.assertEqual(self.dash.actions[0]["what"], "Tried to restart the home page, it didn’t start")
+
+    def test_pause(self):
+        self.sign_in()
+        self.assertEqual(self.call("POST", "/api/blocking", {"minutes": 5})[0], 200)
+        view = self.call("GET", "/api/status")[1]["pihole"]
+        self.assertTrue(view["paused"])
+        self.assertAlmostEqual(view["pausedUntil"], time.time() + 300, delta=5)
+        self.call("POST", "/api/blocking", {"minutes": 0})
+        self.assertFalse(self.call("GET", "/api/status")[1]["pihole"]["paused"])
+
+    def test_restarting_the_pi_is_logged_after_it_comes_back(self):
+        self.sign_in()
+        self.assertEqual(self.call("POST", "/api/restart-pi")[0], 202)
+        self.assertEqual(self.call("GET", "/api/status")[1]["goingAway"], "pi")
+        self.dash.close()
+
+        def start(boot):
+            system = sample.SampleSystem()
+            system.boot = boot
+            return server.Dashboard(system, sample.SamplePihole(system), sample.services(),
+                                    self.folder.name, self.folder.name)
+        saved = self.dash.state_file.read_text(encoding="utf-8")
+        after = start("a new boot")
+        self.assertEqual(after.actions[0]["what"], "Restarted the Pi")
+        self.assertIsNone(after.pending)
+        self.assertTrue(after.auth.check(self.cookie.split("=", 1)[1], False), "still signed in after a restart")
+        self.assertNotIn(self.cookie.split("=", 1)[1], saved)
+        self.dash.state_file.write_text(saved, encoding="utf-8")
+        self.assertEqual(start(self.dash.boot).actions[0]["what"], "Tried to restart the Pi, it didn’t restart")
+
+    def test_two_slow_answers_count_as_not_answering(self):
+        home = lambda: next(s["state"] for s in self.dash.status(False)["services"] if s["id"] == "home")
+        self.dash.system.scenario = "unanswering"
+        self.dash.look()
+        self.assertEqual(home(), "running")
+        self.dash.look()
+        self.assertEqual(home(), "unanswering")
+
+    def test_bad_requests(self):
+        self.assertEqual(self.call("GET", "/api/history?range=1y")[0], 400)
+        self.assertEqual(self.call("GET", "/etc/passwd")[0], 404)
+        self.assertEqual(self.call("POST", "/api/sign-in", ["x"])[0], 400)
+        self.assertEqual(self.call("POST", "/api/sign-in", {"password": "x" * 5000})[0], 400)
+
+
+    def test_gave_up(self):
+        self.dash.system.set("gave-up")
+        sample.save_watchdog(self.dash, True)
+        self.dash.look()
+        home = lambda: next(s for s in self.call("GET", "/api/status")[1]["services"] if s["id"] == "home")
+        self.assertFalse(home()["gaveUp"], "one slow answer isn't a problem yet")
+        self.dash.look()
+        self.assertEqual((home()["state"], home()["gaveUp"]), ("unanswering", True))
+        self.assertNotIn("actions", self.call("GET", "/api/status")[1])
+        self.sign_in()
+        self.assertEqual(self.call("GET", "/api/status")[1]["actions"][0]["what"], "Gave up on the home page after 3 restarts")
+        self.dash.watchdog_file.write_text("broken")
+        self.assertFalse(home()["gaveUp"])
+
+
+class WatchdogTest(unittest.TestCase):
+    """A made-up system with one service, which hangs until told otherwise."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "watchdog.json"
+        self.state, self.since, self.healthy, self.restarts = "running", 1, False, 0
+        self.dog = self.start()
+
+    def start(self):
+        return watchdog.Watchdog(self, [{"id": "app", "the": "the app", "unit": "app.service", "check": "x"}], self.file)
+
+    def units(self, names):
+        return {n: (self.state, self.since) for n in names}
+
+    def answers(self, url, timeout):
+        return self.healthy
+
+    def restart_unit(self, unit, wait=True):
+        self.assertFalse(wait)
+        self.restarts += 1
+        self.since += 1
+        return True
+
+    def look(self, times):
+        for _ in range(times):
+            self.dog.look()
+
+    def test_gives_up_after_three_restarts(self):
+        self.look(2)
+        self.assertEqual(self.restarts, 0)
+        self.look(1)
+        self.assertEqual(self.restarts, 1)
+        self.look(50)
+        self.assertEqual(self.restarts, 3)
+        saved = watchdog.read_state(self.file)
+        self.assertEqual(saved["services"]["app"], {"restarts": 3, "gaveUp": True})
+        self.assertEqual([e["what"] for e in saved["events"]], ["Gave up on the app after 3 restarts"]
+                         + ["Restarted the app automatically, it wasn’t answering"] * 3)
+        self.dog = self.start()
+        self.look(20)
+        self.assertEqual(self.restarts, 3, "still given up after the watchdog itself restarts")
+
+    def test_starts_again_once_healthy_for_a_while(self):
+        self.look(30)
+        self.healthy = True
+        self.look(1)
+        self.assertFalse(watchdog.read_state(self.file)["services"]["app"]["gaveUp"])
+        self.look(watchdog.STEADY)
+        self.healthy = False
+        self.look(3)
+        self.assertEqual(self.restarts, 4)
+
+    def test_working_briefly_does_not_reset_the_count(self):
+        for _ in range(20):
+            self.healthy = False
+            self.look(3)
+            self.healthy = True
+            self.look(2)
+        self.assertEqual(self.restarts, 3)
+
+    def test_a_few_misses_are_fine(self):
+        for _ in range(10):
+            self.healthy = False
+            self.look(2)
+            self.healthy = True
+            self.look(1)
+        self.assertEqual(self.restarts, 0)
+
+    def test_leaves_stopped_services_alone(self):
+        for self.state in ("stopped", "failed", "starting", "missing"):
+            self.look(10)
+        self.assertEqual(self.restarts, 0)
+
+    def test_stopped_during_the_check(self):
+        self.look(2)
+        looks = iter([("running", 1), ("stopped", 2)])
+        self.units = lambda names: {names[0]: next(looks)}
+        self.look(1)
+        self.assertEqual(self.restarts, 0)
+
+
+class Checks(unittest.TestCase):
+    def test_tcp(self):
+        with socket.create_server(("127.0.0.1", 0)) as s:
+            port = s.getsockname()[1]
+            self.assertTrue(pi.Pi.answers(None, f"tcp://127.0.0.1:{port}", 1))
+        self.assertFalse(pi.Pi.answers(None, f"tcp://127.0.0.1:{port}", 1))
+
+    def test_dns(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(("127.0.0.1", 0))
+            url = f"dns://127.0.0.1:{s.getsockname()[1]}"
+            self.assertFalse(pi.Pi.answers(None, url, 0.2), "listening but silent")
+            s.recvfrom(512)
+
+            def reply():
+                data, who = s.recvfrom(512)
+                s.sendto(data, who)
+            threading.Thread(target=reply, daemon=True).start()
+            self.assertTrue(pi.Pi.answers(None, url, 2))
+
+
+class AuthTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "password"
+        self.file.write_text(auth.hash_password("correct horse"))
+        self.now = 1000.0
+        self.auth = auth.Auth(self.file, clock=lambda: self.now)
+
+    def test_session_ends_without_activity(self):
+        _, token = self.auth.sign_in("a", "correct horse")
+        self.now += auth.IDLE_LIMIT - 1
+        self.assertTrue(self.auth.check(token, active=True))
+        self.now += auth.IDLE_LIMIT - 1
+        self.assertTrue(self.auth.check(token, active=False))
+        self.now += 2
+        self.assertFalse(self.auth.check(token, active=True))
+
+    def test_new_password_ends_sessions(self):
+        _, old = self.auth.sign_in("a", "correct horse")
+        self.file.write_text(auth.hash_password("battery staple"))
+        self.assertEqual(self.auth.sign_in("a", "correct horse")[0], "wrong")
+        self.assertEqual(self.auth.sign_in("a", "battery staple")[0], "ok")
+        self.assertFalse(self.auth.check(old, True))
+
+    def test_lock_ends(self):
+        for _ in range(auth.MAX_ATTEMPTS):
+            self.auth.sign_in("a", "nope")
+        self.assertEqual(self.auth.sign_in("a", "correct horse")[0], "locked")
+        self.now += auth.LOCK_FOR
+        self.assertEqual(self.auth.sign_in("a", "correct horse")[0], "ok")
+
+    def test_no_password_yet(self):
+        self.file.unlink()
+        self.assertEqual(self.auth.sign_in("a", "")[0], "setup")
+
+
+class Parsing(unittest.TestCase):
+    def test_throttled(self):
+        self.assertFalse(any(pi.parse_throttled("throttled=0x0\n").values()))
+        self.assertEqual(pi.parse_throttled("throttled=0x50005"), {
+            "lowVoltageNow": True, "slowedNow": True, "lowVoltageSinceBoot": True, "slowedSinceBoot": True})
+        self.assertTrue(pi.parse_throttled("throttled=0x10000")["lowVoltageSinceBoot"])
+        self.assertIsNone(pi.parse_throttled("VCHI initialization failed"))
+
+    def test_units(self):
+        units = pi.parse_units("Id=a.service\nLoadState=loaded\nActiveState=active\nSubState=running\n"
+                               "StateChangeTimestamp=@1797863490\n\nId=b.service\nLoadState=not-found\n"
+                               "ActiveState=inactive\nSubState=dead\nStateChangeTimestamp=\n")
+        self.assertEqual(pi.unit_state(units["a.service"]), ("running", 1797863490))
+        self.assertEqual(pi.unit_state(units["b.service"]), ("missing", None))
+        self.assertEqual(pi.unit_state({"LoadState": "loaded", "ActiveState": "activating", "SubState": "auto-restart"})[0], "failed")
+        self.assertEqual(pi.unit_state({"LoadState": "loaded", "ActiveState": "activating", "SubState": "start-pre"})[0], "starting")
+
+    def test_journal(self):
+        now = int(time.time() * 1e6)
+        text = "\n".join([json.dumps({"__REALTIME_TIMESTAMP": str(now), "MESSAGE": "hello"}),
+                          json.dumps({"__REALTIME_TIMESTAMP": str(now), "MESSAGE": [104, 105]}), "not json"])
+        lines = pi.parse_journal(text)
+        self.assertEqual([line.split(" ", 1)[1] for line in lines], ["hello", "hi"])
+
+    def test_newer_kernel(self):
+        running = "6.18.65+rpt-rpi-2712"
+        self.assertFalse(pi.newer_kernel(running, [running, "6.18.65+rpt-rpi-v8", "6.12.1+rpt-rpi-2712", "6.19.1+rpt-rpi-v8"]))
+        self.assertTrue(pi.newer_kernel(running, [running, "6.18.100+rpt-rpi-2712"]))
+
+    def test_alerts(self):
+        fine = {"temp": 48.0, "cpu": 2, "memory": 5, "memoryTotal": 80, "disk": 6, "diskTotal": 469}
+        find = lambda r=None, cpu=(), power=None, fan=False, wifi=None: [
+            (a["id"], a["level"]) for a in server.find_alerts({**fine, **(r or {})}, cpu, power, fan, wifi)]
+        self.assertEqual(find(), [])
+        self.assertEqual(find({"temp": 69.9}), [])
+        self.assertEqual(find({"temp": 70.0}), [("temp", "warning")])
+        self.assertEqual(find({"temp": None}), [])
+        self.assertEqual(find({"temp": 72, "disk": 440}), [("disk", "problem"), ("temp", "warning")])
+        self.assertEqual(find(cpu=[95] * 4), [])
+        self.assertEqual(find(cpu=[95, 95, 80, 95, 95]), [])
+        self.assertEqual(find(cpu=[95] * 5), [("cpu", "warning")])
+        self.assertEqual(find(power=pi.parse_throttled("throttled=0x50000")), [("lowVoltage", "warning"), ("slowed", "warning")])
+        self.assertEqual(find(fan=True, wifi=-81), [("fan", "warning"), ("wifi", "warning")])
+
+
+class HistoryTest(unittest.TestCase):
+    def test_saved_in_batches_and_read_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "history.csv"
+            now = [1_800_000_000.0]
+            history = History(path, clock=lambda: now[0])
+            values = {"temp": 48.0, "cpu": 2.0, "memory": 100, "disk": 200}
+            for _ in range(14):
+                now[0] += 60
+                history.add(values)
+            self.assertFalse(path.exists())
+            now[0] += 60
+            history.add({**values, "temp": None})
+            self.assertEqual(len(path.read_text().splitlines()), 15)
+            with open(path, "a") as f:
+                f.write("18000009")                 # cut short by a power loss
+            again = History(path, clock=lambda: now[0])
+            self.assertEqual(len(again.samples), 15)
+            self.assertEqual(len(again.get("1h")["points"]), 15)
+            now[0] -= 600                            # clock behind after a boot
+            again.add(values)
+            self.assertEqual(len(again.samples), 15)
+            now[0] += 8 * 24 * 3600
+            again.add(values)
+            self.assertEqual(len(again.samples), 1)
+
+
+class PiholeTest(unittest.TestCase):
+    """Against a small stand-in that answers like Pi-hole's API."""
+
+    def setUp(self):
+        test = self
+        self.sid, self.logins, self.blocking, self.calls = "sid-1", 0, {"blocking": "enabled", "timer": None}, []
+
+        class Fake(BaseHTTPRequestHandler):
+            def reply(self, code, body):
+                data = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                test.calls.append(self.path)
+                if self.headers.get("X-FTL-SID") != test.sid:
+                    return self.reply(401, {})
+                if self.path == "/api/dns/blocking":
+                    return self.reply(200, test.blocking)
+                if "/summary" in self.path:
+                    return self.reply(200, {"sum_queries": 200, "sum_blocked": 33, "percent_blocked": 16.5, "total_clients": 2})
+                if "/top_domains" in self.path:
+                    return self.reply(200, {"domains": [{"domain": "ads.example", "count": 9}]})
+                blocked = "blocked=true" in self.path
+                self.reply(200, {"clients": [{"ip": "192.168.0.2", "name": "", "count": 5 if blocked else 1}] + (
+                    [] if blocked else [{"ip": "192.168.0.3", "name": "tv", "count": 4}])})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/auth":
+                    test.logins += 1
+                    ok = body["password"] == "app"
+                    return self.reply(200 if ok else 401, {"session": {"valid": ok, "sid": test.sid if ok else None}})
+                test.blocking = {"blocking": "enabled" if body["blocking"] else "disabled", "timer": body.get("timer")}
+                self.reply(200, test.blocking)
+
+            def log_message(self, *args):
+                pass
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.addCleanup(self.http.server_close)
+        self.addCleanup(self.http.shutdown)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "pihole-password"
+        self.pihole = Pihole("http://127.0.0.1:%d" % self.http.server_address[1], self.file)
+
+    def test_numbers_and_pause(self):
+        self.pihole.refresh()
+        self.assertEqual(self.pihole.view, {"state": "setup"})
+        self.file.write_text("app\n")
+        self.pihole.refresh()
+        view = self.pihole.view
+        self.assertEqual((view["total"], view["blocked"], view["percent"], view["paused"]), (200, 33, 16.5, False))
+        self.assertEqual(view["devices"], [{"name": "192.168.0.2", "count": 6}, {"name": "tv", "count": 4}])
+        self.sid = "sid-2"                          # Pi-hole restarted and forgot the session
+        self.pihole.set_blocking(False, 300)
+        self.pihole.refresh()
+        self.assertEqual(self.logins, 2)
+        self.assertTrue(self.pihole.view["paused"])
+        self.pihole.set_blocking(True, 0)
+        self.assertEqual(self.blocking, {"blocking": "enabled", "timer": None})
+
+    def test_wrong_app_password_is_not_hammered(self):
+        self.file.write_text("wrong")
+        for _ in range(4):
+            self.pihole.refresh()
+        self.assertEqual((self.logins, self.pihole.view), (1, {"state": "refused"}))
+        self.file.write_text("app")
+        self.pihole.refresh()
+        self.assertEqual(self.pihole.view["state"], "ok")
+
+    def test_down(self):
+        self.file.write_text("app")
+        self.http.shutdown()
+        self.http.server_close()
+        self.pihole.refresh()
+        self.assertEqual(self.pihole.view, {"state": "unavailable"})
+        with self.assertRaises(PiholeError):
+            self.pihole.set_blocking(True)
+
+
+if __name__ == "__main__":
+    unittest.main()

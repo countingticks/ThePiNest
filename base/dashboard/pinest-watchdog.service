@@ -1,0 +1,38 @@
+[Unit]
+Description=Restarts services that are running but stuck
+# Never give up on this one: nothing else watches it.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/pinest/base/dashboard/server/watchdog.py
+EnvironmentFile=/etc/pinest/generated/dashboard.env
+Restart=always
+RestartSec=10
+
+# Same user as the dashboard: the polkit rule 50-pinest.rules lets it restart the listed units, nothing else.
+User=pinest
+# What it did, for the dashboard to show. Kept when this restarts, gone when the Pi does.
+RuntimeDirectory=pinest-watchdog
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

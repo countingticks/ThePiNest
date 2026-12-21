@@ -1,0 +1,216 @@
+"""Reads pinest.toml and checks it. Every problem is reported at once, in words that say how to fix it."""
+
+import ipaddress
+import json
+import re
+import tomllib
+from dataclasses import dataclass
+from difflib import get_close_matches
+from pathlib import Path
+from urllib.parse import urlsplit
+
+PROVIDERS = ("cloudflare", "quad9")
+HOME_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+
+
+class SettingsError(Exception):
+    def __init__(self, problems):
+        self.problems = list(problems)
+        super().__init__("\n".join(self.problems))
+
+
+@dataclass(frozen=True)
+class Link:
+    name: str
+    url: str
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class Settings:
+    ip: str
+    interface: str
+    router: str
+    domain: str = "home.internal"
+    providers: tuple = PROVIDERS
+    encrypted: bool = True
+    dashboard: bool = True
+    security_updates: bool = True
+    wifi_power_saving: bool = False
+    disable_unused: bool = True
+    desktop_login: str = "ask"
+    links: tuple = ()
+
+
+# ── Checks: each returns the value to use, or raises ValueError with what's wrong ─────────────
+
+def _address(value):
+    try:
+        address = ipaddress.IPv4Address(value) if isinstance(value, str) else None
+    except ValueError:
+        address = None
+    if address is None:
+        raise ValueError('must be an address such as "192.168.1.50"')
+    if not any(address in network for network in HOME_NETWORKS):
+        raise ValueError(f"{value} isn't a home network address. Those start with 192.168, 10, or 172.16 to 172.31")
+    return str(address)
+
+
+def _interface(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,14}", value):
+        raise ValueError('must be a network card such as "eth0" or "wlan0"')
+    return value
+
+
+def _domain(value):
+    if not isinstance(value, str) or len(value) > 200 or not re.fullmatch(rf"{LABEL}(\.{LABEL})+", value):
+        raise ValueError('must be a name with a dot, in lowercase, such as "home.internal"')
+    if value.endswith(".local"):
+        raise ValueError('can\'t end in ".local": devices look those names up without asking Pi-hole. Try "home.internal"')
+    if value.rsplit(".", 1)[1].isdigit():
+        raise ValueError('must be a name, not an address, such as "home.internal"')
+    return value
+
+
+def _providers(value):
+    names = " and ".join(f'"{p}"' for p in PROVIDERS)
+    if not isinstance(value, list) or not value or any(v not in PROVIDERS for v in value):
+        raise ValueError(f"must be a list with one or more of {names}")
+    return tuple(p for p in PROVIDERS if p in value)
+
+
+def _yes_no(value):
+    if not isinstance(value, bool):
+        raise ValueError("must be true or false, without quotes")
+    return value
+
+
+def _desktop_login(value):
+    if value not in ("ask", "keep"):
+        raise ValueError('must be "ask" or "keep"')
+    return value
+
+
+SECTIONS = {
+    "network": {"ip": _address, "interface": _interface, "router": _address, "domain": _domain},
+    "dns": {"providers": _providers, "encrypted": _yes_no},
+    "parts": {"dashboard": _yes_no},
+    "system": {"security_updates": _yes_no, "wifi_power_saving": _yes_no, "disable_unused": _yes_no,
+               "desktop_login": _desktop_login},
+}
+REQUIRED = ("ip", "interface", "router")
+
+
+def _unknown(key, known, where):
+    close = get_close_matches(key, known, n=1)
+    return f"{where}: there's no such setting." + (f" Did you mean {close[0]}?" if close else f" Known: {', '.join(known)}")
+
+
+def _links(value, problems):
+    if not isinstance(value, list) or any(not isinstance(v, dict) for v in value):
+        problems.append("links: write each one as its own [[links]] block")
+        return ()
+    links = []
+    for number, entry in enumerate(value, 1):
+        where = f"links, number {number}"
+        found = len(problems)
+        for key in entry:
+            if key not in ("name", "url", "description"):
+                problems.append(_unknown(key, ("name", "url", "description"), f"{where}, {key}"))
+        for key in ("name", "description"):
+            text = entry.get(key, "" if key == "description" else None)
+            if not isinstance(text, str) or (key == "name" and not text.strip()):
+                problems.append(f"{where}: needs a {key} in quotes")
+        if not _web_address(entry.get("url")):
+            problems.append(f'{where}: url must start with http:// or https://, such as "http://192.168.1.20"')
+        if len(problems) == found:
+            links.append(Link(entry["name"].strip(), entry["url"], entry.get("description", "").strip()))
+    return tuple(links)
+
+
+def _web_address(url):
+    if not isinstance(url, str) or re.search(r"\s", url):
+        return False
+    try:
+        parts = urlsplit(url)
+        return parts.scheme in ("http", "https") and bool(parts.hostname) and parts.port != 0 and parts.username is None
+    except ValueError:   # a port that isn't a number
+        return False
+
+
+def check_value(key, value):
+    """One answer, checked like the settings file. ValueError says what's wrong with it."""
+    return next(keys[key] for keys in SECTIONS.values() if key in keys)(value)
+
+
+# ── Writing ────────────────────────────────────────────────────────────────
+
+def render(settings):
+    """The settings file for these settings, with the explanations from the example."""
+    values = {"ip": settings.ip, "interface": settings.interface, "router": settings.router, "domain": settings.domain,
+              "providers": list(settings.providers), "encrypted": settings.encrypted, "dashboard": settings.dashboard,
+              "security_updates": settings.security_updates, "wifi_power_saving": settings.wifi_power_saving,
+              "disable_unused": settings.disable_unused, "desktop_login": settings.desktop_login}
+    lines = []
+    for line in (Path(__file__).with_name("pinest.example.toml")).read_text(encoding="utf-8").splitlines():
+        found = re.match(r"(\w+) = (.*?)(\s+#.*)?$", line)
+        if found:
+            comment = found[3] or ""
+            line = f"{found[1]} = {_toml(values.pop(found[1]))}".ljust(len(line) - len(comment.lstrip())) + comment.lstrip()
+        lines.append(line.rstrip())
+    assert not values, f"not in the example: {values}"
+    for link in settings.links:
+        lines += ["", "[[links]]", f"name = {_toml(link.name)}"]
+        lines += [f"description = {_toml(link.description)}"] if link.description else []
+        lines += [f"url = {_toml(link.url)}"]
+    return "\n".join(lines) + "\n"
+
+
+def _toml(value):
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+# ── Reading ────────────────────────────────────────────────────────────────
+
+def parse(text):
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise SettingsError([f"The file can't be read: {exc}. Text needs quotes, and true or false doesn't."]) from None
+
+    problems, values = [], {}
+    for name, content in data.items():
+        if name == "links":
+            values["links"] = _links(content, problems)
+        elif name not in SECTIONS:
+            problems.append(_unknown(name, (*SECTIONS, "links"), f"[{name}]"))
+        elif not isinstance(content, dict):
+            problems.append(f"{name}: must be a section, written as [{name}] on its own line")
+        else:
+            for key, value in content.items():
+                where = f"{name}.{key}"
+                if key not in SECTIONS[name]:
+                    problems.append(_unknown(key, tuple(SECTIONS[name]), where))
+                    continue
+                try:
+                    values[key] = SECTIONS[name][key](value)
+                except ValueError as exc:
+                    problems.append(f"{where}: {exc}")
+
+    given = data.get("network") if isinstance(data.get("network"), dict) else {}
+    problems += [f"network.{key}: is missing" for key in REQUIRED if key not in given]
+    if "ip" in values and values["ip"] == values.get("router"):
+        problems.append("network.ip and network.router are the same. ip is the Pi, router is the router")
+    if problems:
+        raise SettingsError(problems)
+    return Settings(**values)
+
+
+def load(path):
+    try:
+        return parse(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SettingsError([f"There's no settings file at {path}. To make one, run: sudo pinest setup"]) from None
+    except UnicodeDecodeError:
+        raise SettingsError([f"{path} isn't a normal text file (UTF-8)."]) from None

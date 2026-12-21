@@ -1,0 +1,27 @@
+# ThePiNest settings. On the Pi this is /etc/pinest/pinest.toml.
+# Everything pinest installs is configured from this file. No passwords in here.
+
+[network]
+ip = "192.168.1.50"        # the Pi's address, reserved in the router
+interface = "eth0"         # eth0 is the cable, wlan0 is Wi-Fi
+router = "192.168.1.1"
+domain = "home.internal"   # pages are at http://home.internal, http://pihole.home.internal and so on
+
+[dns]
+providers = ["cloudflare", "quad9"]   # who answers what isn't blocked: one or both
+encrypted = true                      # false only if the internet provider blocks encrypted DNS
+
+[parts]
+dashboard = true
+
+[system]
+security_updates = true
+wifi_power_saving = false
+disable_unused = true      # Bluetooth and rpcbind
+desktop_login = "ask"      # "ask" for a password when the Pi starts, or "keep" it as it is
+
+# Your own entries on the home page. Repeat the block for more.
+# [[links]]
+# name = "Printer"
+# description = "Print and scan."
+# url = "http://192.168.1.20"

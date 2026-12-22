@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pinest.dns import Answer
 from pinest.install import APP_PASSWORD, CADDYFILE, CMDLINE, IMPORT, PIHOLE_CLI, PIHOLE_TOML, UNUSED, Installer, InstallError
-from pinest.machine import STATE, Machine
+from pinest.machine import STATE, CommandError, Machine
 from pinest.parts import ROOT
 from pinest.settings import Settings
 
@@ -76,13 +76,15 @@ class FakePi(Machine):
             return units[0] in self.running
         if what == "is-enabled":
             return ("enabled" if units[0] in self.enabled else "disabled")
-        if what == "restart" or (what == "enable" and "--now" in args):
+        if what in ("start", "restart") or (what == "enable" and "--now" in args):
             self.running |= set(units)
         if what == "enable":
             self.enabled |= set(units)
         if what == "disable":
             self.enabled -= set(units)
             self.running -= set(units) if "--now" in args else set()
+        if what == "stop":
+            self.running -= set(units)
         if what == "mask":
             self.masked |= set(units)
         if what == "unmask":
@@ -286,8 +288,8 @@ class InstallTest(PiTest):
         self.installer().apply()
         self.pi.commands.clear()
         self.installer().undo()
-        order = [c for c in self.pi.commands if c in ("systemctl disable --now caddy", "systemctl restart pihole-FTL")]
-        self.assertEqual(order, ["systemctl disable --now caddy", "systemctl restart pihole-FTL"])
+        order = [c for c in self.pi.commands if c in ("systemctl disable --now caddy", "systemctl start pihole-FTL")]
+        self.assertEqual(order, ["systemctl disable --now caddy", "systemctl start pihole-FTL"])
 
     def test_a_line_added_to_pihole_later_survives_undo(self):
         self.existing_pihole()
@@ -391,6 +393,17 @@ class InstallTest(PiTest):
             self.installer(replace(HOME, ip="10.20.30.41")).apply()
         self.pi.ports = listening.format(80, "pihole-FTL") + listening.format(53, "pihole-FTL")
         self.assertEqual(self.installer().problems(), [])
+
+    def test_pihole_changes_while_stopped_and_always_starts_again(self):
+        self.existing_pihole()
+        self.pi.commands.clear()
+        self.installer().write_pihole({"dns.ignoreLocalhost": True})
+        self.assertEqual(self.pi.commands, ["systemctl stop pihole-FTL", "pihole-FTL --config dns.ignoreLocalhost true",
+                                            "systemctl start pihole-FTL"])
+        self.pi.fail = "--config"
+        with self.assertRaises(CommandError):
+            self.installer().write_pihole({"dns.ignoreLocalhost": False})
+        self.assertIn("pihole-FTL", self.pi.running)
 
 
 if __name__ == "__main__":

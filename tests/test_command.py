@@ -1,5 +1,7 @@
 """The pinest command itself."""
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -20,6 +22,16 @@ class CommandTest(unittest.TestCase):
         # Without a password to set it only prints how it's used, after its imports.
         done = subprocess.run([sys.executable, args[1]], env=env, capture_output=True, text=True)
         self.assertIn("sudo pinest password admin", done.stderr)
+
+    def test_check_does_not_announce_changes_it_only_cannot_see(self):
+        def says(*steps):
+            installer = mock.Mock(**{"problems.return_value": [], "plan.return_value": list(steps)})
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(command.check(installer), 0)
+            return out.getvalue()
+        self.assertIn("Nothing to change, as far as can be seen", says(command.NEEDS_SUDO))
+        self.assertIn("This would change:\n  - Install caddy", says("Install caddy", command.NEEDS_SUDO))
+        self.assertTrue(says().startswith("Nothing to change:"))
 
 
 if __name__ == "__main__":

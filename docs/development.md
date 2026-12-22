@@ -2,7 +2,7 @@
 
 ThePiNest sets up a home server on a Raspberry Pi: Pi-hole, encrypted DNS through Unbound, Caddy, a home page and a dashboard.
 **Status:** early development. `pinest` reads one settings file, generates every config from it, installs everything and can undo it.
-It has been tested on a clean Debian 13 (x86, in WSL), not on a real Pi yet.
+It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 over Wi-Fi.
 
 ## Layout
 
@@ -53,6 +53,7 @@ npm --prefix base/dashboard/web run dev
 - The house must never lose internet because of the Pi. Test DNS before switching to it, and switch back if the test fails.
 - `apply` can run any number of times. What it changes must show in `plan()`, so a second run has an empty plan, and must go back with `undo`.
 - Change files only through `Machine.manage`, which remembers what was there.
+- Change Pi-hole's settings only through `write_pihole`, which stops Pi-hole meanwhile. Otherwise a restart can hang for a minute.
 - `doctor` never changes anything, and its report can be shared: no passwords, MAC addresses or names someone looked up.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.

@@ -45,6 +45,7 @@ SPECIAL = (CADDYFILE, LIGHTDM, CONSOLE_LOGIN)     # changed, not generated
 # port: (the program that may already have it, the unit that proves it's ours)
 PORTS = {53: ("pihole-FTL", None), 80: ("caddy", None), 5335: ("unbound", None), 8081: ("pihole-FTL", None),
          9000: ("python3", "pinest-home"), 9001: ("python3", "pinest-dashboard")}
+NEEDS_SUDO = "Some of it can only be seen with sudo: sudo pinest apply --check"
 
 
 class InstallError(Exception):
@@ -303,7 +304,7 @@ class Installer:
         if look(self.memory_changes, False):
             steps.append("Make memory limits available (after a restart)")
         if hidden:
-            steps.append("Some of it can only be seen with sudo: sudo pinest apply --check")
+            steps.append(NEEDS_SUDO)
         return steps
 
     # ── Apply ─────────────────────────────────────────────────────────────
@@ -387,9 +388,14 @@ class Installer:
                            + ("It works as before." if back else "Look at: systemctl status pihole-FTL"))
 
     def write_pihole(self, values):
-        for key, value in values.items():
-            self.m.do("pihole-FTL", "--config", key, value if isinstance(value, str) else json.dumps(value))
-        self.m.do("systemctl", "restart", "pihole-FTL", timeout=120)
+        """Pi-hole is stopped meanwhile. It restarts itself when its settings change, and can then miss the signal
+        to stop, which holds up a normal restart for a minute."""
+        self.m.do("systemctl", "stop", "pihole-FTL", timeout=120)
+        try:
+            for key, value in values.items():
+                self.m.do("pihole-FTL", "--config", key, value if isinstance(value, str) else json.dumps(value))
+        finally:
+            self.m.do("systemctl", "start", "pihole-FTL", timeout=120)
 
     def pihole_works(self):
         a, aaaa = self.dns.ask(self.settings.domain), self.dns.ask(self.settings.domain, "AAAA")
@@ -600,6 +606,10 @@ class Installer:
             self.undo_the_rest()
         except CommandError as exc:
             raise InstallError(str(exc)) from None
+
+    def pihole_moved(self):
+        """Is Pi-hole's page still on our port? After undo it is, if pinest installed Pi-hole."""
+        return self.pihole_installed() and self.pihole_now()["webserver.port"] == pihole_settings(self.settings)["webserver.port"]
 
     def undo_pihole(self):
         pihole = self.m.state.get("pihole", {})

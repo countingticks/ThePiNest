@@ -18,7 +18,7 @@ from pathlib import Path
 from . import dns, network, setup
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
-from .install import PIHOLE_PASSWORD, Installer, InstallError
+from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
 from .machine import Machine
 from .parts import ROOT, PartError, base_parts
 from .settings import SettingsError, load
@@ -115,8 +115,13 @@ def check(installer):
     if found:
         print("It can't be applied yet:")
         print("".join(f"  - {p}\n" for p in found))
-    print("This would change:" if steps else "Nothing to change: everything is as the settings say.")
-    print("".join(f"  - {s}\n" for s in steps) + "\nNothing was changed.")
+    if steps == [NEEDS_SUDO]:
+        print(f"Nothing to change, as far as can be seen. {NEEDS_SUDO}")
+    elif steps:
+        print("This would change:")
+        print("".join(f"  - {s}\n" for s in steps) + "\nNothing was changed.")
+    else:
+        print("Nothing to change: everything is as the settings say.")
     return 1 if found else 0
 
 
@@ -139,6 +144,8 @@ def undo(installer, sure):
         print("Nothing was changed.")
         return 1
     installer.undo()
+    if installer.pihole_moved():
+        print(f"\nPi-hole still works. Its page is at http://{installer.settings.ip}:8081/admin")
     print("\nUndone. To remove what's left: sudo rm -r /opt/pinest /etc/pinest /var/lib/pinest-dashboard /usr/local/bin/pinest")
     if installer.restart_needed:
         print("To finish, restart the Pi: sudo reboot")

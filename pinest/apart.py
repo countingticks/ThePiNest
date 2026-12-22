@@ -11,6 +11,8 @@ from .install import InstallError
 
 LOG = "/var/log/pinest.log"      # the last one, and .1 is the one before
 LOCK = "/run/pinest.lock"
+BUSY = ("pinest is still at work here, maybe from a connection that was lost or from the dashboard. It finishes by itself.\n"
+        f"To see how far it is: sudo tail -f {LOG}")
 MORE = f"Everything it did is in: sudo less {LOG}"
 
 
@@ -23,8 +25,7 @@ def check_free():
     except FileNotFoundError:
         pass
     except BlockingIOError:
-        raise InstallError("pinest is still at work here, maybe from a connection that was lost. It finishes by itself.\n"
-                           f"To see how far it is: sudo tail -f {LOG}") from None
+        raise InstallError(BUSY) from None
 
 
 def start(installer, work):
@@ -32,7 +33,14 @@ def start(installer, work):
     import fcntl
     check_free()
     lock = open(os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o644), "w", encoding="utf-8")
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    for wait in (0.1,) * 20 + (None,):
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if wait is None:
+                raise InstallError(BUSY) from None
+            time.sleep(wait)      # check_free() and the dashboard hold it for a moment when they look
     if os.path.exists(LOG):
         os.replace(LOG, f"{LOG}.1")
     log = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

@@ -14,6 +14,7 @@ from contextlib import contextmanager
 
 from .settings import check_value
 from .setup import MIN_LENGTH, Questions, Stopped, password_problem
+from .update import GOING_BACK, WORKS_AGAIN
 
 DARK, LIGHT, MUTED = 234, 230, 245
 ORANGE, TEAL, GREEN, YELLOW, PINK, RED = 173, 109, 108, 179, 175, 167
@@ -473,11 +474,13 @@ class Progress(Spinner):
     def __init__(self, terminal, title, steps):
         super().__init__(terminal, self._lines)
         self.title, self.steps = title, [[name, weight, "", None, None] for name, weight in steps]   # name, weight, detail, began, took
-        self.now, self.notes, self.failed = None, [], False
+        self.now, self.notes, self.failed, self.broken = None, [], False, None
 
     def say(self, text):
         with self.lock:
             if text.startswith("== "):
+                if text.startswith(f"== {GOING_BACK}"):
+                    self.broken = self.now
                 self._end_step()
                 name = text[3:]
                 self.now = next((s for s in self.steps if s[0] == name), None)
@@ -500,7 +503,9 @@ class Progress(Spinner):
         for index, step in enumerate(self.steps):
             name, _, detail, began, took = step
             color = ACCENTS[index % len(ACCENTS)]
-            if took is not None:
+            if step is self.broken:
+                lines.append(f"  {style('✘', RED, bold=True)} {style(name, RED, bold=True)}")
+            elif took is not None:
                 lines.append(f"  {style('✔', GREEN, bold=True)} {name:<24}" + style(duration(took) if took >= 1 else "", MUTED))
             elif step is self.now and self.failed:
                 lines.append(f"  {style('✘', RED, bold=True)} {style(name, RED, bold=True)}")
@@ -524,7 +529,7 @@ class Progress(Spinner):
 
     def __exit__(self, kind, *_):
         with self.lock:
-            self.failed = kind is not None
+            self.failed = kind is not None and not (self.broken and self.now[2] == WORKS_AGAIN)
             if not self.failed:
                 self._end_step()
         super().__exit__()

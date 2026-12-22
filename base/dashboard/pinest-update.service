@@ -1,0 +1,13 @@
+[Unit]
+Description=Installs the newest release of ThePiNest
+# The dashboard's Update button starts it, and nothing else does. It's the same as running "sudo pinest update": it takes no version,
+# address or option from the page. How far it is and how it ended is in /var/lib/pinest/update.json.
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pinest update
+# As Ctrl+C in a terminal, when the Pi restarts meanwhile: it ends neatly, and the same button finishes it.
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=120

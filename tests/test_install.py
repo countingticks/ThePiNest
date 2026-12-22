@@ -260,6 +260,12 @@ class InstallTest(PiTest):
         self.assertEqual(self.pi.pihole()["webserver"]["api"]["app_pwhash"], "")
         self.assertIsNone(self.pi.read(APP_PASSWORD))
 
+    def test_the_api_of_pihole_starts_a_bit_later(self):
+        installer, silent = self.installer(), [None] * 3
+        installer.pihole_api = lambda *a, **k: silent.pop() if silent else self.pi.pihole_api(*a, **k)
+        installer.apply()
+        self.assertEqual(self.pi.lists(), list(BLOCKLISTS))
+
     def test_the_dashboard_may_change_its_password_file(self):
         self.pi.write(f"{PASSWORDS}/password", "hash")
         self.installer().apply()
@@ -531,6 +537,32 @@ class BlocklistTest(PiTest):
         self.pi.write(ADDED, json.dumps(added))
         self.apply(MINE)
         self.assertEqual(self.pi.lists(), [MINE])
+
+
+class UpdateUnitTest(PiTest):
+    UNIT = "/etc/systemd/system/pinest-update.service"
+
+    def test_it_comes_and_goes_with_the_dashboard(self):
+        self.assertIn(f"Create {self.UNIT}", self.installer().plan())
+        self.installer().apply()
+        self.assertEqual(self.installer().plan(), [])
+        self.assertNotIn("systemctl restart pinest-update", self.pi.commands)      # only the button starts it
+        without = replace(HOME, dashboard=False)
+        self.assertIn(f"Put back {self.UNIT}", self.installer(without).plan())
+        self.installer(without).apply()
+        self.assertIsNone(self.pi.read(self.UNIT))
+        self.installer().apply()
+        self.pi.write("/var/lib/pinest/update.json", "{}")
+        self.installer().undo()
+        self.assertIsNone(self.pi.read(self.UNIT))
+        self.assertIsNone(self.pi.read("/var/lib/pinest/update.json"))
+
+    def test_systemd_hears_about_a_change(self):
+        self.installer().apply()
+        (self.root / "base/dashboard/pinest-update.service").write_text("another one", encoding="utf-8")
+        self.pi.commands.clear()
+        self.installer().apply()
+        self.assertIn("systemctl daemon-reload", self.pi.commands)
 
 
 if __name__ == "__main__":

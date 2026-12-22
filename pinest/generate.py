@@ -9,6 +9,7 @@ APP = PurePosixPath("/opt/pinest")                 # the release, with the same 
 GENERATED = PurePosixPath("/etc/pinest/generated")
 PASSWORDS = "/etc/pinest/dashboard"                # the dashboard's two passwords
 USER = "pinest"                                    # runs the dashboard and the watchdog, never as root
+UPDATE_UNIT = "pinest-update.service"              # what the dashboard's Update button starts
 NOTE = "Written by pinest from /etc/pinest/pinest.toml. Changes here are overwritten."
 
 # address, name in its certificate. Quad9's unfiltered one, so both providers give the same answers.
@@ -34,7 +35,7 @@ def generate(settings, parts):
         DASHBOARD_ORIGINS=f"http://dashboard.{settings.domain}",
         DASHBOARD_CONFIG=PASSWORDS,
         WATCHDOG_STATE="/run/pinest-watchdog/state.json")
-    files["/etc/polkit-1/rules.d/50-pinest.rules"] = restart_rules(parts)
+    files["/etc/polkit-1/rules.d/50-pinest.rules"] = restart_rules(parts, settings.dashboard)
     if settings.security_updates:
         files["/etc/apt/apt.conf.d/20auto-upgrades"] = (
             'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n')
@@ -178,10 +179,21 @@ def home_page_list(settings, parts):
     return entries
 
 
-def restart_rules(parts):
+# No word from the page reaches it: this unit always installs the newest release.
+START_UPDATE = """\
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") === "start" &&
+        action.lookup("unit") === "%s") {
+        return polkit.Result.YES;
+    }
+""" % UPDATE_UNIT
+
+
+def restart_rules(parts, update):
+    """update: whether the dashboard may start an update."""
     return """\
 // %s
-// The dashboard and the watchdog may restart these units and the Pi. They can't stop, start, disable or edit anything.
+// The dashboard and the watchdog may restart these units and the Pi%s. They can't stop, disable or edit anything.
 polkit.addRule(function (action, subject) {
     if (subject.user !== "%s") {
         return polkit.Result.NOT_HANDLED;
@@ -192,11 +204,12 @@ polkit.addRule(function (action, subject) {
         units.indexOf(action.lookup("unit")) >= 0) {
         return polkit.Result.YES;
     }
-    // The second one is for when someone is logged in to the Pi.
+%s    // The second one is for when someone is logged in to the Pi.
     if (action.id === "org.freedesktop.login1.reboot" ||
         action.id === "org.freedesktop.login1.reboot-multiple-sessions") {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;
 });
-""" % (NOTE, USER, json.dumps([p["unit"] for p in parts]))
+""" % (NOTE, ", and start an update of ThePiNest" if update else "", USER, json.dumps([p["unit"] for p in parts]),
+       START_UPDATE if update else "")

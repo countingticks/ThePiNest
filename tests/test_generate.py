@@ -80,6 +80,7 @@ class GenerateTest(unittest.TestCase):
         # The watchdog stays, and may restart what's left.
         self.assertNotIn("pinest-dashboard", made["/etc/polkit-1/rules.d/50-pinest.rules"])
         self.assertIn("pihole-FTL.service", made["/etc/polkit-1/rules.d/50-pinest.rules"])
+        self.assertNotIn("pinest-update", made["/etc/polkit-1/rules.d/50-pinest.rules"])
 
     def test_system_choices(self):
         made = files(replace(OTHER, wifi_power_saving=True, security_updates=False))
@@ -90,6 +91,13 @@ class GenerateTest(unittest.TestCase):
         units = json.loads(re.search(r"var units = (\[.*\]);", made["/etc/polkit-1/rules.d/50-pinest.rules"])[1])
         self.assertEqual(units, [s["unit"] for s in self.lists(made)[1]])
         self.assertIn("game.service", units)
+
+    def test_the_dashboard_may_start_only_the_update(self):
+        rules = files()["/etc/polkit-1/rules.d/50-pinest.rules"]
+        start = rules[rules.index('"verb") === "start"'):]
+        self.assertTrue(start.startswith('"verb") === "start" &&\n        action.lookup("unit") === "pinest-update.service") {\n        return polkit.Result.YES;'))
+        self.assertEqual(rules.count('=== "start"'), 1)
+        self.assertNotIn("pinest-update", re.search(r"var units = (.*);", rules)[1])
 
     def test_an_app_that_is_not_a_website(self):
         made = files(extra=[app()])

@@ -148,6 +148,18 @@ class ProgressTest(unittest.TestCase):
         self.assertIn("\u2718 Pi-hole", last)
         self.assertNotIn("100%", last)
 
+    def test_going_back(self):
+        for says, mark in ((["Programs", "It works again"], "\u2714"), (["Programs"], "\u2718")):
+            def work(installer):
+                for text in ("== Programs", "== Pi-hole", "== Going back to 0.1.0", *says):
+                    installer.say(text)
+                raise InstallError("no")
+            with self.subTest(mark), self.assertRaises(InstallError):
+                self.run_it(work)
+            last = "\n".join(self.terminal.frames[-1])
+            for line in ("\u2714 Programs", "\u2718 Pi-hole", f"{mark} Going back to 0.1.0"):
+                self.assertIn(line, last)
+
     def test_notes_stay(self):
         def work(installer):
             installer.say("== Last checks")

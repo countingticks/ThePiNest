@@ -19,8 +19,9 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.parse import quote
 
+from . import VERSION
 from . import dns as dns_client
-from .generate import PASSWORDS, PROVIDERS, USER, generate, host, pihole_settings
+from .generate import PASSWORDS, PROVIDERS, UPDATE_UNIT, USER, generate, host, pihole_settings
 from .machine import CommandError, failure
 from .parts import ROOT, base_parts
 from .settings import BLOCKLISTS
@@ -104,6 +105,7 @@ class Installer:
                    f"{SYSTEMD}/caddy.service.d/pinest.conf": base / "system/restart.conf"}
         if self.settings.dashboard:
             sources[f"{SYSTEMD}/pinest-dashboard.service"] = base / "dashboard/pinest-dashboard.service"
+            sources[f"{SYSTEMD}/{UPDATE_UNIT}"] = base / f"dashboard/{UPDATE_UNIT}"
         if self.settings.encrypted:
             sources[f"{SYSTEMD}/unbound.service.d/pinest.conf"] = base / "unbound/restart.conf"
         return {path: source.read_text(encoding="utf-8") for path, source in sources.items()}
@@ -283,7 +285,8 @@ class Installer:
     def own_units(self):
         """{unit: a fingerprint of everything it reads when it starts}"""
         lists = "/etc/pinest/generated"
-        dashboard = self.code("base/dashboard/server"), [f"{lists}/dashboard.env", f"{lists}/dashboard.json"]
+        # With the version, so the dashboard always says which one this is, and open pages know when to load themselves again.
+        dashboard = VERSION + self.code("base/dashboard/server"), [f"{lists}/dashboard.env", f"{lists}/dashboard.json"]
         units = {"pinest-home": (self.code("base/home/server"), [f"{lists}/home.env"]), "pinest-watchdog": dashboard}
         if self.settings.dashboard:
             units["pinest-dashboard"] = dashboard
@@ -618,10 +621,9 @@ class Installer:
         admin = f"{PASSWORDS}/password"
         if self.m.read(admin) is not None:      # so that it can be changed on the page
             self.m.do("chown", f"{USER}:{USER}", str(self.m.path(admin)))
-        for path in self.files:
-            self.m.manage(path, self.files[path])
+        changed = [path for path in self.files if self.m.manage(path, self.files[path])]
         start = self.units_to_start()
-        if start:
+        if start or any(path.startswith(SYSTEMD) for path in changed):
             self.m.do("systemctl", "daemon-reload")
         for name in start:
             self.m.do("systemctl", "enable", "--quiet", name)
@@ -635,8 +637,13 @@ class Installer:
     @contextmanager
     def pihole_session(self):
         """Signs in to Pi-hole's API. Gives None when that doesn't work."""
-        password = (self.m.read(PIHOLE_CLI) or "").strip()
-        session = ((self.pihole_api("POST", "/auth", {"password": password}) or {}).get("session") or {}) if password else {}
+        password, session = (self.m.read(PIHOLE_CLI) or "").strip(), {}
+
+        def sign_in():
+            session.update((self.pihole_api("POST", "/auth", {"password": password}) or {}).get("session") or {})
+            return session
+        if password:
+            self.wait_for(sign_in, 10)      # after a start it answers DNS questions a bit earlier than this
         try:
             yield session.get("sid")
         finally:

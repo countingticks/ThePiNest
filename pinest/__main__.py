@@ -213,13 +213,17 @@ def update(any_machine):
     new = is_newer(updater.version)
     if not new and not updater.unfinished():
         if version is None:
-            raise InstallError("Nothing was changed, because GitHub didn't say which release is the newest.\nTry again later: sudo pinest update")
+            why = "Nothing was changed, because GitHub didn't say which release is the newest.\nTry again later: sudo pinest update"
+            updater.record.write(state="failed", to=None, error=why)
+            raise InstallError(why)
         show(f"You have the newest release. It's {VERSION}.")
         return 0
-    if new:
+    if updater.goes_back():
+        show("The last update didn't work, and going back was interrupted. This finishes it.\n")
+    elif new:
         show(f"From {VERSION} to {version}. What's new: https://github.com/{REPO}/releases/tag/v{version}\n")
     work(installer, updater.run, "Updating", updater.steps())
-    show(f"\nUpdated. This is {updater.version} now." + ("" if updater.applies else " To set it up: sudo pinest setup"))
+    show(f"\nUpdated. This is {updater.version if new else VERSION} now." + ("" if updater.applies else " To set it up: sudo pinest setup"))
     if installer.restart_needed:
         show("To finish, restart the Pi: sudo reboot")
     return 0

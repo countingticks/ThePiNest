@@ -75,6 +75,16 @@ class ApartTest(unittest.TestCase):
         follow()
         apart.check_free()
 
+    def test_someone_who_only_looks_is_not_in_the_way(self):
+        import fcntl
+        import threading
+        (self.folder / "LOCK").touch()
+        with open(self.folder / "LOCK", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            threading.Timer(0.3, lambda: fcntl.flock(lock, fcntl.LOCK_UN)).start()
+            apart.start(self.installer, lambda: None)()
+        self.assertIn("Done.", self.log())
+
     def test_ctrl_c_still_stops_it_and_lets_it_finish_neatly(self):
         done = self.folder / "neat"
 

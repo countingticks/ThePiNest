@@ -8,11 +8,13 @@ import json
 import os
 import shutil
 import subprocess
+from contextlib import suppress
 from pathlib import Path
 
 ADDED = "/var/lib/pinest/added.json"
 STATE = "/var/lib/pinest/state.json"
 BEFORE = "/var/lib/pinest/before"
+UPDATE = "/var/lib/pinest/update.json"                # how the last update went, for the dashboard
 SECRET = ("setpassword", "webserver.api.app_pwhash")      # what comes after these is never shown or logged
 
 
@@ -86,8 +88,8 @@ class Machine:
         except (FileNotFoundError, NotADirectoryError):
             return None
 
-    def write(self, path, text, mode=None):
-        """Replaces the whole file at once. Without a mode, an existing file keeps its own."""
+    def write(self, path, text, mode=None, group=None):
+        """Replaces the whole file at once. Without a mode, an existing file keeps its own. group: who else may read it, if it exists."""
         target = self.path(path)
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
         temp = target.with_name(f".{target.name}.pinest-new")
@@ -101,6 +103,9 @@ class Machine:
             mode = old.st_mode & 0o7777
             if hasattr(os, "chown"):
                 os.chown(temp, old.st_uid, old.st_gid)
+        if group and hasattr(os, "chown"):
+            with suppress(LookupError):
+                shutil.chown(temp, group=group)
         os.chmod(temp, 0o644 if mode is None else mode)
         os.replace(temp, target)
 
@@ -133,6 +138,7 @@ class Machine:
 
     def forget(self):
         self.path(STATE).unlink(missing_ok=True)
+        self.path(UPDATE).unlink(missing_ok=True)
         shutil.rmtree(self.path(BEFORE), ignore_errors=True)
         self._state = None
 

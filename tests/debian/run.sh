@@ -1,7 +1,8 @@
 #!/bin/bash
 # Tests a release download in a clean Debian 13 with its own network: install, update, undo, uninstall.
 #   sudo tests/debian/run.sh out/thepinest.tar.gz      on Debian or Ubuntu, with debootstrap and systemd-container
-# It has two parts, update and interrupted, which run at the same time in a Debian of their own. To run one, add its name.
+# It has four parts, which run at the same time in a Debian of their own: update (in a terminal), interrupted, first (from the published
+# 0.1.0, which can't go back by itself) and button (in the dashboard). To run one, add its name.
 # CLEAN: where the clean Debian is kept for the next time. The test runs in a copy that's thrown away.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
@@ -17,16 +18,15 @@ fi
 
 if [ -z "${2:-}" ]; then
   logs="$(mktemp -d)"; trap 'rm -rf "$logs"' EXIT
-  CLEAN="$clean" bash "$0" "$archive" update > "$logs/update" 2>&1 & first=$!
-  CLEAN="$clean" bash "$0" "$archive" interrupted > "$logs/interrupted" 2>&1 & second=$!
-  failed=0
-  wait $first || failed=1
-  wait $second || failed=1
-  cat "$logs/update" "$logs/interrupted"
+  failed=0 parts="update interrupted first button"
+  for part in $parts; do { CLEAN="$clean" bash "$0" "$archive" $part > "$logs/$part" 2>&1 || touch "$logs/failed"; } & done
+  wait
+  [ ! -e "$logs/failed" ] || failed=1
+  for part in $parts; do cat "$logs/$part"; done
   exit $failed
 fi
 part="$2"
-case "$part" in update) net=10.77.1 ;; interrupted) net=10.77.2 ;; *) echo "There's no part called $part."; exit 1 ;; esac
+case "$part" in update) net=10.77.1 ;; interrupted) net=10.77.2 ;; first) net=10.77.3 ;; button) net=10.77.4 ;; *) echo "There's no part called $part."; exit 1 ;; esac
 machine="pinest-$part" card="ve-${net##*.}-pinest"
 
 systemctl stop "$machine" 2>/dev/null || true

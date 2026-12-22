@@ -107,9 +107,7 @@ export default function App() {
             <h1 className="min-h-[1.12em] font-serif text-[clamp(36px,4.4vw,52px)] leading-[1.12] font-medium tracking-[-0.02em] text-balance">
               {offline ? "The Pi doesn’t answer" : "Apps"}
             </h1>
-            <p className="mx-auto mt-2.5 max-w-[520px] text-[17px] leading-[26px] text-balance text-muted-foreground">
-              {offline ? "This page reconnects by itself." : "What else your Pi can do for everyone at home."}
-            </p>
+            {offline && <p className="mt-2.5 text-[17px] leading-[26px] text-muted-foreground">This page reconnects by itself.</p>}
           </div>
         )}
         {/* While offline, the last known list stays visible but can't be used. */}

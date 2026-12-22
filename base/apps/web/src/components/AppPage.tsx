@@ -70,32 +70,16 @@ function AddressField({ start, domain, error, disabled, field }: {
   );
 }
 
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="flex justify-between gap-6 py-2.5 not-first:border-t">
-    <dt className="shrink-0 text-muted-foreground">{name}</dt>
-    <dd className="min-w-0 text-right wrap-anywhere">{children}</dd>
+/** Something about an installed app, and what changes it. */
+const Row = ({ name, value, children }: { name: string; value: string; children?: ReactNode }) => (
+  <div className="flex min-h-16 items-center justify-between gap-4 py-3 not-first:border-t">
+    <div className="min-w-0">
+      <div className="text-sm text-muted-foreground">{name}</div>
+      <div className="text-base wrap-anywhere">{value}</div>
+    </div>
+    {children}
   </div>
 );
-
-function Facts({ app, address }: { app: App; address?: string }) {
-  return (
-    <dl className="mt-5 border-y text-sm">
-      {address && <Fact name="Address">{address}</Fact>}
-      <Fact name="Who can open it">Everyone at home</Fact>
-      <Fact name="Memory">At most {app.memory} MB</Fact>
-      <Fact name="Version">{app.version}</Fact>
-      {app.author && <Fact name="Made by">{app.author}</Fact>}
-      {app.license && <Fact name="License">{app.license}</Fact>}
-      {app.source && (
-        <Fact name="Source">
-          <a href={app.source} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-4 hover:opacity-80">
-            {app.source.replace(/^https?:\/\//, "")}
-          </a>
-        </Fact>
-      )}
-    </dl>
-  );
-}
 
 type Props<T> = { app: T; store: Store; onStarted: Start; onSignedOut: () => void };
 
@@ -109,10 +93,7 @@ export function NewApp({ app, store, onStarted, onSignedOut }: Props<App>) {
   return (
     <Page title={app.name}>
       <PageText>{app.description}</PageText>
-      <Facts app={app} />
-      <p className="mt-4 text-sm text-pretty text-muted-foreground">
-        It runs closed off: it can’t reach the internet, other devices at home, or anything else on the Pi. It only keeps what people save in it.
-      </p>
+      {app.author && <p className="mt-1 text-sm text-muted-foreground">By {app.author}</p>}
       {store.signedIn ? (
         <form onSubmit={install}>
           <AddressField start={app.address} domain={store.domain} error={error} disabled={busy} field={field} />
@@ -142,7 +123,7 @@ function Move({ app, store, onStarted, onSignedOut, close }: Props<Installed> & 
   return (
     <form onSubmit={move}>
       <DialogTitle>Change the address</DialogTitle>
-      <DialogText>What’s saved in {app.name} stays. Bookmarks to the old address stop working.</DialogText>
+      <DialogText>What’s saved in {app.name} stays.</DialogText>
       <AddressField start={app.address} domain={store.domain} error={error} disabled={busy} field={field} />
       <DialogButtons>
         <Button type="button" variant="outline" onClick={close}>
@@ -163,7 +144,7 @@ function Remove({ app, onStarted, onSignedOut, close }: Props<Installed> & { clo
     <>
       <DialogTitle>Remove {app.name}?</DialogTitle>
       <DialogText>
-        {data ? "Everything people saved in it is deleted, and nobody can bring that back." : "What people saved in it stays on the Pi. It’s there again when you install it again."}
+        {data ? "Everything saved in it is deleted for good." : "What’s saved in it stays, for when you install it again."}
       </DialogText>
       <label className="mt-5 flex min-h-11 items-center gap-3 text-base">
         <input type="checkbox" checked={data} onChange={(e) => setData(e.target.checked)} className="size-5 shrink-0 accent-foreground [color-scheme:light]" />
@@ -187,38 +168,40 @@ export function InstalledApp(props: Props<Installed>) {
   const { ask, busy, error } = useAsk(app, onStarted, onSignedOut);
   const [dialog, setDialog] = useState<"move" | "remove" | null>(null);
   const close = () => setDialog(null);
-  const changes = store.signedIn && store.work.state !== "running";
+  const working = store.work.state === "running";
   useEffect(() => {
-    if (!changes) setDialog(null);
-  }, [changes]);
+    if (working) setDialog(null);
+  }, [working]);
+  if (!store.signedIn) {
+    return (
+      <Page title={app.name}>
+        <PageText>Sign in to move, update or remove it.</PageText>
+        <Link href="/login" state={{ from: location.pathname }} className={cn(buttonVariants(), "mt-7 w-full")}>
+          Sign in
+        </Link>
+      </Page>
+    );
+  }
   return (
     <Page title={app.name}>
-      <PageText>{app.description}</PageText>
-      <Facts app={app} address={`${app.address}.${store.domain}`} />
-      {app.own && <p className="mt-4 text-sm text-muted-foreground">It’s your own, from a folder. A newer version of it is installed in the terminal.</p>}
-      <a href={app.url} className={cn(buttonVariants(), "mt-7 w-full")}>
-        Open
-      </a>
-      {changes && (
-        <>
+      <div className="mt-4 border-y">
+        <Row name="Address" value={`${app.address}.${store.domain}`}>
+          <Button variant="outline" disabled={working} onClick={() => setDialog("move")}>
+            Change
+          </Button>
+        </Row>
+        <Row name="Version" value={app.version}>
           {app.available && (
-            <>
-              <Button variant="outline" className="mt-2 w-full" disabled={busy} onClick={() => ask("install", { address: app.address })}>
-                Update to {app.available}
-              </Button>
-              {error && <ErrorLine>{error}</ErrorLine>}
-            </>
+            <Button disabled={busy || working} onClick={() => ask("install", { address: app.address })}>
+              Update to {app.available}
+            </Button>
           )}
-          <div className="mt-2 flex gap-2 *:flex-1">
-            <Button variant="outline" onClick={() => setDialog("move")}>
-              Change address
-            </Button>
-            <Button variant="outline" onClick={() => setDialog("remove")}>
-              Remove
-            </Button>
-          </div>
-        </>
-      )}
+        </Row>
+      </div>
+      {error && !dialog && <ErrorLine>{error}</ErrorLine>}
+      <Button variant="outline" className="mt-5 w-full" disabled={working} onClick={() => setDialog("remove")}>
+        Remove {app.name}
+      </Button>
       <Dialog open={!!dialog} onClose={close}>
         {dialog === "move" && <Move {...props} close={close} />}
         {dialog === "remove" && <Remove {...props} close={close} />}

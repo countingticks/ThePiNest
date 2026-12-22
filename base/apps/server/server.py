@@ -252,7 +252,7 @@ class Store:
 
 
 def about(app):
-    return {key: app[key] for key in ("id", "name", "description", "version", "author", "license", "source", "address", "memory") if key in app}
+    return {key: app[key] for key in ("id", "name", "description", "version", "author", "address") if key in app}
 
 
 def numbers(version):

@@ -47,7 +47,7 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
   if (work.do && work.state === "running") {
     return (
       <Page title={`${DOING[work.do]} ${work.name}`}>
-        <PageText>This takes a minute or so. You can close this page, and it goes on.</PageText>
+        <PageText>You can close this page, and it goes on.</PageText>
         <div
           role="progressbar"
           aria-label="Progress"
@@ -70,7 +70,7 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
       <Page title={work.do === "install" ? `${work.name} is ready` : work.do === "move" ? `${work.name} has moved` : `${work.name} is removed`}>
         {app ? (
           <>
-            <PageText>It’s at {`${app.address}.${store.domain}`}, for everyone at home.</PageText>
+            <PageText>{`${app.address}.${store.domain}`}</PageText>
             <a href={app.url} className={cn(buttonVariants(), "mt-7 w-full")}>
               Open {app.name}
             </a>

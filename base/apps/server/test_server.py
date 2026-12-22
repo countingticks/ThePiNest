@@ -82,7 +82,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([(a["id"], a["url"], a["own"], a["available"]) for a in view["installed"]],
                          [("notes", "http://paper.nest.test", False, "1.10.0"), ("mine", "http://mine.nest.test", True, None)])
         self.assertEqual([a["id"] for a in view["listed"]], ["todo"])
-        self.assertNotIn("sha256", view["listed"][0])
+        self.assertEqual(set(view["listed"][0]), {"id", "name", "description", "version", "author", "address"})      # only what the page shows
         self.assertFalse(view["signedIn"])
         self.assertTrue(self.view()["signedIn"])
 

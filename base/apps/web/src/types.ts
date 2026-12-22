@@ -4,12 +4,8 @@ export type App = {
   description: string;
   version: string;
   author?: string;
-  license?: string;
-  source?: string;
   /** The first part of its web address. */
   address: string;
-  /** The most memory it may use, in MB. */
-  memory: number;
 };
 
 export type Installed = App & {

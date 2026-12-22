@@ -7,7 +7,7 @@ import shutil
 
 from . import network
 from .generate import PASSWORDS, PROVIDERS
-from .install import AD_NAMES, NEEDS_SUDO
+from .install import AD_NAMES, AGAIN, NEEDS_SUDO, RESTART
 
 OK, NOTE, PROBLEM = "ok", "note", "problem"
 
@@ -36,6 +36,10 @@ class Doctor:
         here = {c.name: c.ip for c in cards}
         if here.get(s.interface) == s.ip:
             self.add(OK, f"The Pi is {s.ip} on {s.interface}")
+            router = next(c.router for c in cards if c.name == s.interface)
+            if router != s.router:
+                self.add(NOTE, f"The router is {router}, and the settings say {s.router}. Is it a new one?",
+                         "Run: sudo pinest setup. A new router also needs the changes from: pinest router")
         elif s.ip in here.values():
             name = next(n for n, ip in here.items() if ip == s.ip)
             self.add(PROBLEM, f"The Pi is {s.ip} on {name}, and the settings say {s.interface}", "Run: sudo pinest setup")
@@ -136,7 +140,12 @@ class Doctor:
         free = shutil.disk_usage(self.m.root).free / 1024**3
         if free < 1:
             self.add(PROBLEM, f"The disk is almost full: {free:.1f} GB left", "Delete what you don't need, or run: sudo apt clean")
-        waiting = [s for s in self.i.plan() if s != NEEDS_SUDO]
+        plan = self.i.plan()
+        for step in plan:
+            if step.startswith(AGAIN):
+                self.add(NOTE, f"Pi-hole found nothing to block in the list{step.removeprefix(AGAIN)}",
+                         "Is the address right? It's in /etc/pinest/pinest.toml. To try it again: sudo pinest apply")
+        waiting = [s for s in plan if s != NEEDS_SUDO and not s.startswith(AGAIN)]
         if waiting:
             self.add(NOTE, f"The Pi isn't as the settings file says ({len(waiting)} differences)",
                      "See them with: sudo pinest apply --check. Then: sudo pinest apply")
@@ -145,6 +154,20 @@ class Doctor:
                 self.add(NOTE, "The dashboard has no password yet, so nobody can sign in", "Run: sudo pinest password admin")
         except PermissionError:
             pass      # only root can see that
+        if self.m.path(RESTART).exists():
+            self.add(NOTE, "The Pi still has to be restarted, for settings or updates that need it", "Run: sudo reboot")
+        if self.m.path("/run/sshwarn").exists():      # Raspberry Pi OS looks when it starts
+            self.add(NOTE, "The user pi had the default password when the Pi started, and anyone on your network can use it over SSH",
+                     "Sign in as pi and choose another one with: passwd")
+        self.pihole_versions()
+
+    def pihole_versions(self):
+        """Pi-hole looks for new versions every day and writes down what it finds."""
+        found = dict(line.split("=", 1) for line in (self.m.read("/etc/pihole/versions") or "").splitlines() if "=" in line)
+        new = [part for part in ("CORE", "WEB", "FTL") if found.get(f"{part}_BRANCH") == "master"
+               and found.get(f"GITHUB_{part}_VERSION", "").startswith("v") and found[f"GITHUB_{part}_VERSION"] != found.get(f"{part}_VERSION")]
+        if new:
+            self.add(NOTE, "There's a new version of Pi-hole", "To update it: sudo pihole -up")
 
 
 def report(found):

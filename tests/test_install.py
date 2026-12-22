@@ -11,11 +11,12 @@ import unittest
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 from urllib.parse import unquote
 
 from pinest.dns import Answer
 from pinest.generate import PASSWORDS
-from pinest.install import APP_PASSWORD, CADDYFILE, CMDLINE, GRAVITY, IMPORT, PIHOLE_CLI, PIHOLE_TOML, UNUSED, Installer, InstallError
+from pinest.install import AGAIN, APP_PASSWORD, CADDYFILE, CMDLINE, GRAVITY, IMPORT, PIHOLE_CLI, PIHOLE_TOML, RESTART, UNUSED, Installer, InstallError
 from pinest.machine import ADDED, STATE, CommandError, Machine
 from pinest.parts import ROOT
 from pinest.settings import BLOCKLISTS, Settings
@@ -213,6 +214,9 @@ class FakeDns:
 
 class PiTest(unittest.TestCase):
     def setUp(self):
+        slow = mock.patch("os.fsync")      # waits for the disk, which only matters on a real Pi
+        slow.start()
+        self.addCleanup(slow.stop)
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
         self.pi = FakePi(self.folder / "pi")
@@ -470,7 +474,7 @@ class BlocklistTest(PiTest):
         said = []
         installer.say = said.append
         installer.apply()
-        self.assertEqual(self.installer(replace(HOME, blocklists=lists)).plan(), [])
+        self.assertEqual(self.installer(replace(HOME, blocklists=lists)).plan(), [f"{AGAIN} {a}" for a in lists if "broken" in a])
         return "\n".join(said)
 
     def test_from_the_settings_and_back(self):
@@ -531,3 +535,98 @@ class BlocklistTest(PiTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InterruptedTest(PiTest):
+    """Stopped at a bad moment. The same command again has to finish it."""
+
+    def stops_at(self, command):
+        """The next installation stops right before this command."""
+        real = self.pi.run
+
+        def run(*args, **more):
+            if " ".join(args).startswith(command):
+                raise KeyboardInterrupt
+            return real(*args, **more)
+        self.pi.run = run
+        with self.assertRaises(KeyboardInterrupt):
+            self.installer().apply()
+        self.pi.run, self.pi.commands = real, []
+
+    def finishes(self):
+        installer = self.installer()
+        self.assertNotEqual(installer.plan(), [])
+        installer.apply()
+        self.assertEqual(self.installer().plan(), [])
+        self.assertTrue(self.pi.blocklist)
+
+    def test_before_the_password_of_pihole(self):
+        self.stops_at("pihole setpassword")
+        self.finishes()
+        self.assertTrue([c for c in self.pi.commands if c.startswith("pihole setpassword ")])
+        self.pi.commands = []
+        self.installer().apply()
+        self.assertFalse([c for c in self.pi.commands if "setpassword" in c or "--unattended" in c], "only once")
+
+    def test_while_getting_the_blocklists(self):
+        self.stops_at("pihole -g")
+        self.finishes()
+
+    def test_while_removing_a_blocklist(self):
+        self.installer(replace(HOME, blocklists=(*BLOCKLISTS, "https://example.com/mine"))).apply()
+        self.stops_at("pihole -g")
+        self.assertEqual(self.installer().plan(), ["Download the blocklists"])
+        self.finishes()
+
+    def test_a_download_that_fails(self):
+        for how in ("no answer", "nothing in it"):
+            with self.subTest(how):
+                self.setUp()
+                real = self.pi.run_pihole
+                self.pi.run_pihole = lambda what, *more: (how != "no answer" and "") if what == "-g" else real(what, *more)
+                with self.assertRaisesRegex(InstallError, "couldn't be downloaded"):
+                    self.installer().apply()
+                self.assertIn("caddy", self.pi.running)
+                self.pi.run_pihole = real
+                self.finishes()
+
+    def test_it_waits_for_the_updates_of_the_pi(self):
+        real, busy, said = self.pi.run, [3], []
+
+        def run(*args, **more):
+            if args[0] == "apt-get" and busy[0]:
+                busy[0] -= 1
+                return False, "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 321 (apt-get)"
+            return real(*args, **more)
+        self.pi.run = run
+        installer = self.installer()
+        installer.say = said.append
+        installer.apply()
+        self.assertEqual(sum("own updates" in text for text in said), 1)
+        self.assertIn("caddy", self.pi.packages)
+
+    def test_a_real_problem_with_apt_does_not_wait(self):
+        self.pi.fail = "^apt-get update"
+        with self.assertRaisesRegex(InstallError, "apt-get update"):
+            self.installer().apply()
+
+    def test_apt_was_interrupted_earlier(self):
+        real, broken = self.pi.run, [True]
+
+        def run(*args, **more):
+            if args[:2] == ("dpkg", "--configure"):
+                broken[0] = False
+            if args[:2] == ("apt-get", "install") and broken[0]:
+                return False, "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem."
+            return real(*args, **more)
+        self.pi.run = run
+        self.installer().apply()
+        self.assertIn("caddy", self.pi.packages)
+
+    def test_the_sign_for_a_restart(self):
+        self.installer().apply()
+        self.assertTrue(self.pi.path(RESTART).exists())
+        self.pi.path(RESTART).unlink()
+        again = self.installer()
+        again.apply()
+        self.assertFalse(again.restart_needed or self.pi.path(RESTART).exists())

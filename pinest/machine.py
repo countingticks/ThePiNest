@@ -13,10 +13,18 @@ from pathlib import Path
 ADDED = "/var/lib/pinest/added.json"
 STATE = "/var/lib/pinest/state.json"
 BEFORE = "/var/lib/pinest/before"
+SECRET = ("setpassword", "webserver.api.app_pwhash")      # what comes after these is never shown or logged
 
 
 class CommandError(Exception):
     pass
+
+
+def failure(args, out):
+    if any(word in args for word in SECRET):
+        first = min(args.index(word) for word in SECRET if word in args) + 1
+        args, out = (*args[:first], "..."), ""
+    return f"This didn't work: {' '.join(args)}\n" + "\n".join(out.strip().splitlines()[-15:])
 
 
 def digest(data):
@@ -27,11 +35,25 @@ class Machine:
     def __init__(self, root="/"):
         self.root = Path(root)
         self._state = None
+        self.log = None      # gets every command and what it answered
 
     # ── Commands ──────────────────────────────────────────────────────────
 
     def run(self, *args, timeout=60, env=None, answers=""):
         """(worked, output). answers: what to type when it asks something."""
+        secret = any(word in args for word in SECRET)
+        if self.log:
+            self.log("$ " + ("(a command with a password in it)" if secret else " ".join(args)))
+        ok, out = self._run(args, timeout, env, answers)
+        if self.log:
+            if out.strip() and not secret:
+                self.log("\n".join(f"    {line}" for line in out.strip().splitlines()[-100:]))
+            if not ok:
+                self.log("    (didn't work)")
+        return ok, out
+
+    @staticmethod
+    def _run(args, timeout, env, answers):
         try:
             done = subprocess.run(args, input=answers, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, errors="replace", timeout=timeout, env={**os.environ, **(env or {})})
@@ -43,7 +65,7 @@ class Machine:
         """Runs a command that has to work."""
         ok, out = self.run(*args, **options)
         if not ok:
-            raise CommandError(f"This didn't work: {' '.join(args)}\n" + "\n".join(out.strip().splitlines()[-15:]))
+            raise CommandError(failure(args, out))
         return out
 
     def has(self, command):
@@ -90,6 +112,10 @@ class Machine:
             text = self.read(STATE)
             self._state = json.loads(text) if text else {}
         return self._state
+
+    def reread(self):
+        """After another process changed it."""
+        self._state = None
 
     def save(self):
         self.write(STATE, json.dumps(self.state, indent=2) + "\n", 0o600)

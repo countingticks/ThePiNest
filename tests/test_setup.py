@@ -3,11 +3,13 @@
 import json
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 from pinest import network, setup
 from pinest.dns import Answer
 from pinest.doctor import NOTE, PROBLEM, Doctor, report
 from pinest.generate import PASSWORDS
+from pinest.install import RESTART
 from pinest.settings import BLOCKLISTS, STRONGER, Link, parse, render
 from tests import test_install
 from tests.test_install import HOME
@@ -100,6 +102,21 @@ class SetupTest(test_install.PiTest):
                 self.run_setup(*answers)
             self.assertEqual(self.pi.snapshot(), before)
 
+    def test_the_password_belongs_to_the_installation(self):
+        """So that it's also set when nobody is watching any more."""
+        kept = []
+        questions = mock.Mock(wraps=setup.Questions(lambda _: "", lambda text="": None, lambda _: "correct horse"))
+        saved = mock.Mock(return_value="something to know")
+        questions.install = lambda installer, work: work()
+
+        def start(installer, work):
+            installer.say = kept.append
+            saved.assert_not_called()
+            return work
+        setup.run(self.pi, self.installer, lambda path: parse(self.pi.read(path)), questions, self.dns, saved, start)
+        saved.assert_called_once_with("correct horse", True)
+        self.assertEqual(kept[-1], "Note: something to know")
+
     def test_blocklists(self):
         mine, broken = "https://example.com/mine.txt", "https://example.com/broken.txt"
         self.http = lambda url, host=None: None if url == broken else 200
@@ -178,6 +195,7 @@ class DoctorTest(test_install.PiTest):
         self.pi.has = lambda command: command == "nmcli"
         self.pi.run_nmcli = lambda *a: " | ".join(self.router_dns6 if "IP6.DNS" in a else self.router_dns) + "\n"
         self.installer().apply()
+        self.pi.path(RESTART).unlink()      # it was restarted
         self.pi.write(f"{PASSWORDS}/password", "hash")
 
     def look(self, settings=HOME):
@@ -188,6 +206,24 @@ class DoctorTest(test_install.PiTest):
         self.assertEqual(self.pi.snapshot(), before)
         self.assertFalse([c for c in self.pi.commands if "restart" in c or "enable " in c or "--config" in c])
         return found
+
+    def test_things_to_do_on_the_pi(self):
+        versions = "CORE_VERSION=v6.7\nCORE_BRANCH=master\nGITHUB_CORE_VERSION={}\nFTL_VERSION=vDev\nFTL_BRANCH=mine\nGITHUB_FTL_VERSION=v9\n"
+        self.pi.write("/etc/pihole/versions", versions.format("v6.7"))
+        self.assertFalse([f for f in self.look() if f[0] != "ok"])
+        for path, text, what, fix in ((RESTART, "", "restarted", "sudo reboot"), ("/run/sshwarn", "", "default password", "passwd"),
+                                      ("/etc/pihole/versions", versions.format("v6.8"), "new version of Pi-hole", "sudo pihole -up")):
+            with self.subTest(path):
+                self.pi.write(path, text)
+                self.only(NOTE, what, fix)
+                self.pi.path(path).unlink()
+
+    def test_another_router(self):
+        self.only(NOTE, "The router is 10.20.30.1, and the settings say 10.20.30.254", "sudo pinest setup", replace(HOME, router="10.20.30.254"))
+
+    def test_an_empty_blocklist(self):
+        self.pi.lists("UPDATE adlist SET number = 0")
+        self.only(NOTE, "nothing to block in the list https://raw", "sudo pinest apply")
 
     def only(self, level, what, fix, settings=HOME):
         """Exactly one thing is wrong, and it says what to do."""

@@ -18,7 +18,7 @@ class UninstallTest(test_install.PiTest):
         return remover
 
     def left(self):
-        return sorted(p.replace("\\", "/") for p in self.pi.snapshot())
+        return sorted(p.replace("\\", "/") for p in self.pi.snapshot() if p.replace("\\", "/") != "run/reboot-required")
 
     def test_everything_goes_and_nothing_else(self):
         self.pi.packages = {"curl", "vim"}

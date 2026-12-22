@@ -7,6 +7,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 dest=/opt/pinest
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
 [ "$here" != "$dest" ] || { echo "Run it from the downloaded folder, not from $dest."; exit 1; }
+if [ -e /run/pinest.lock ] && ! flock -s -n /run/pinest.lock true; then
+  echo "pinest is still at work here, and finishes by itself. To see how far it is: sudo tail -f /var/log/pinest.log"; exit 1
+fi
 for page in home dashboard; do
   [ -f "$here/base/$page/web/dist/index.html" ] || { echo "The $page page isn't built. Use a release download."; exit 1; }
 done

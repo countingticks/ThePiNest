@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 from . import dns as dns_client
 from .generate import PASSWORDS, PROVIDERS, USER, generate, host, pihole_settings
-from .machine import CommandError
+from .machine import CommandError, failure
 from .parts import ROOT, base_parts
 from .settings import BLOCKLISTS
 
@@ -42,6 +42,7 @@ LIGHTDM = "/etc/lightdm/lightdm.conf"
 CONSOLE_LOGIN = f"{SYSTEMD}/getty@tty1.service.d/autologin.conf"
 CMDLINE = "/boot/firmware/cmdline.txt"
 MEMORY = "cgroup_enable=memory"
+RESTART = "/run/reboot-required"      # Debian's own sign, gone after a restart. The dashboard and doctor look at it
 UNUSED = ("nfs-client.target", "nfs-blkmap.service", "rpcbind.socket", "rpcbind.service", "bluetooth.service")
 MASKED = ("rpcbind.socket", "rpcbind.service")   # other programs would start these again
 SPECIAL = (CADDYFILE, LIGHTDM, CONSOLE_LOGIN)     # changed, not generated
@@ -50,6 +51,9 @@ SPECIAL = (CADDYFILE, LIGHTDM, CONSOLE_LOGIN)     # changed, not generated
 PORTS = {53: ("pihole-FTL", None), 80: ("caddy", None), 5335: ("unbound", None), 8081: ("pihole-FTL", None),
          9000: ("python3", "pinest-home"), 9001: ("python3", "pinest-dashboard")}
 NEEDS_SUDO = "Some of it can only be seen with sudo: sudo pinest apply --check"
+
+
+AGAIN = "Try the blocklist again that had nothing in it:"
 
 
 class InstallError(Exception):
@@ -125,6 +129,13 @@ class Installer:
     def pihole_installed(self):
         return self.m.path("/usr/bin/pihole-FTL").exists()
 
+    def needs_pihole(self):
+        """Not there, or its installation stopped halfway."""
+        try:
+            return not self.pihole_installed() or bool(self.m.state.get("pihole", {}).get("unfinished"))
+        except PermissionError:
+            return False
+
     def changed_files(self, prefix=""):
         return [p for p, text in self.files.items() if p.startswith(prefix) and self.m.read(p) != text]
 
@@ -192,18 +203,35 @@ class Installer:
         now, wanted = self.lists_now(), self.wanted_lists()
         return [a for a in wanted if a not in now], [a for a in self.our_lists() if a in now and a not in wanted]
 
+    def empty_lists(self):
+        """In Pi-hole, but without anything to block: a wrong address, or the download failed."""
+        now = self.lists_now()
+        return [a for a in self.wanted_lists() if a in now and not now[a]]
+
+    def download_waits(self):
+        """The lists changed, but Pi-hole doesn't use that yet."""
+        return bool(self.m.added().get("download_waits"))
+
     def set_up_lists(self):
         add, remove = self.list_changes()
         if add or remove:
             self.change_lists(add, remove)
-            now = self.lists_now()
-            for address in add:
-                if not now.get(address):
-                    self.say(f"Note: Pi-hole found nothing to block in this list. Is the address right? {address}")
+        if self.download_waits() or self.empty_lists():
+            self.download_lists()
+            for address in [] if self.download_waits() else self.empty_lists():
+                self.say(f"Note: Pi-hole found nothing to block in this list. Is the address right? {address}")
+
+    def download_lists(self):
+        self.say("Getting the blocklists")
+        if self.m.run("pihole", "-g", timeout=1800)[0]:
+            self.m.remember(download_waits=False)
+        else:
+            self.m.remember(download_waits=True)
+            self.say("Note: The blocklists couldn't be downloaded. To try again: sudo pinest apply")
 
     def change_lists(self, add, remove):
         # Before the change, so an interruption can still be undone.
-        self.m.remember(lists=[*dict.fromkeys([*self.our_lists(), *add])])
+        self.m.remember(lists=[*dict.fromkeys([*self.our_lists(), *add])], download_waits=True)
         with self.pihole_session() as sid:
             if add:
                 self.pihole_api("POST", "/lists?type=block", {"address": add, "comment": "From pinest.toml"}, sid)
@@ -213,8 +241,6 @@ class Installer:
         if any(a not in now for a in add) or any(a in now for a in remove):
             raise InstallError("Pi-hole didn't take the new blocklists. Look at: systemctl status pihole-FTL")
         self.m.remember(lists=[a for a in self.our_lists() if a not in remove])
-        self.say("Getting the blocklists")
-        self.m.do("pihole", "-g", timeout=1800)
 
     def caddyfile(self):
         """The main Caddyfile with our import in it. Sites that are already there stay."""
@@ -285,7 +311,7 @@ class Installer:
         if free < 2 * 1024**3:
             found.append(f"There's only {free / 1024**3:.1f} GB free. It needs 2 GB.")
         found += self.address_problems() + self.port_problems()
-        if (self.missing_packages() or not self.pihole_installed()) and self.http("https://raw.githubusercontent.com/") is None:
+        if (self.missing_packages() or self.needs_pihole()) and self.http("https://raw.githubusercontent.com/") is None:
             found.append("The internet can't be reached, and some programs have to be downloaded.")
         return found
 
@@ -338,7 +364,7 @@ class Installer:
         packages = self.missing_packages()
         if packages:
             steps.append(f"Install {', '.join(packages)}")
-        if not self.pihole_installed():
+        if self.needs_pihole():
             count = len(self.settings.blocklists)
             steps.append("Install Pi-hole with its official installer"
                          + (f", and add {'a blocklist' if count == 1 else f'{count} blocklists'}" if count else ""))
@@ -347,6 +373,10 @@ class Installer:
                 steps.append(f"Pi-hole's {key}: {json.dumps(now)} -> {json.dumps(new)}")
             add, remove = look(self.list_changes, ((), ()))
             steps += [f"Add the blocklist {a}" for a in add] + [f"Remove the blocklist {a}" for a in remove]
+            again = look(self.empty_lists)
+            steps += [f"{AGAIN} {a}" for a in again]
+            if not (add or remove or again) and look(self.download_waits, False):
+                steps.append("Download the blocklists")
         for path, text in self.files.items():
             now = look(lambda: self.m.read(path), text)
             if now != text:
@@ -395,6 +425,25 @@ class Installer:
                 return True
         return False
 
+    def apt(self, *args, **options):
+        """Waits while the Pi installs its own updates, which it often does soon after its first start."""
+        waited, repaired = 0, False
+        while True:
+            ok, out = self.m.run("apt-get", *args, env={"DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C.UTF-8", "LANGUAGE": "C"}, **options)
+            if ok:
+                return
+            if "dpkg --configure -a" in out and not repaired:      # something stopped apt halfway, such as a power cut
+                self.say("Finishing an installation that was interrupted earlier")
+                self.m.do("dpkg", "--configure", "-a", timeout=1800, env={"DEBIAN_FRONTEND": "noninteractive"})
+                repaired = True
+            elif re.search(r"Could not get lock|Unable to acquire the dpkg", out) and waited < 1800:
+                if not waited:
+                    self.say("Waiting until the Pi has installed its own updates")
+                self.sleep(5)
+                waited += 5
+            else:
+                raise CommandError(failure(("apt-get", *args), out))
+
     def install_programs(self):
         # Its config goes in first, so Unbound never tries to take port 53 from Pi-hole.
         self.unbound_changed = [p for p in self.changed_files() if "/unbound" in p]
@@ -410,11 +459,12 @@ class Installer:
         self.m.save()
         self.m.remember(packages=sorted({*self.m.added()["packages"], *packages}))
         self.say(f"Installing {', '.join(packages)}")
-        quiet = {"DEBIAN_FRONTEND": "noninteractive"}
-        self.m.do("apt-get", "update", "-q", timeout=600, env=quiet)
+        self.apt("update", "-q", timeout=600)
         before = self.all_packages()
-        self.m.do("apt-get", "install", "-y", "-q", *packages, timeout=1800, env=quiet)
-        self.remember_new(before)
+        try:
+            self.apt("install", "-y", "-q", *packages, timeout=1800)
+        finally:
+            self.remember_new(before)
 
     def all_packages(self):
         return set(re.findall(r"^(\S+) ii", self.m.do("dpkg-query", "-W", "-f=${Package} ${db:Status-Abbrev}\\n"), re.M))
@@ -438,7 +488,7 @@ class Installer:
                 "To go on without it, set encrypted = false under [dns] in the settings file and run this again.")
 
     def set_up_pihole(self):
-        if not self.pihole_installed():
+        if self.needs_pihole():
             self.install_pihole()
         changes = self.pihole_changes()
         memory = self.m.state.setdefault("pihole", {})
@@ -482,7 +532,7 @@ class Installer:
         updating, so the blocklist and the password are left to us."""
         self.say("Installing Pi-hole (this can take a few minutes)")
         plain = [address for name in self.settings.providers for address in PROVIDERS[name][0]]
-        self.m.state["pihole"] = {"installed": True, "before": {
+        self.m.state["pihole"] = {"installed": True, "unfinished": True, "before": {
             "dns.upstreams": plain, "misc.dnsmasq_lines": [], "dns.ignoreLocalhost": False}}
         self.m.save()
         self.m.remember(pihole=True, lists=[])
@@ -495,12 +545,17 @@ class Installer:
         with tempfile.TemporaryDirectory() as folder:
             script = str(Path(folder) / "basic-install.sh")
             self.m.do("curl", "-fsSL", "--proto", "=https", "-o", script, PIHOLE_INSTALLER, timeout=120)
+            self.apt("check", timeout=600)      # its installer doesn't wait for other ones
             before = self.all_packages()
-            self.m.do("bash", script, "--unattended", timeout=1800)
-            self.remember_new(before)
+            try:
+                self.m.do("bash", script, "--unattended", timeout=1800)
+            finally:
+                self.remember_new(before)
         password = secrets.token_urlsafe(12)
         self.m.write(PIHOLE_PASSWORD, password + "\n", 0o600)
         self.m.do("pihole", "setpassword", password)
+        del self.m.state["pihole"]["unfinished"]
+        self.m.save()
 
     def put_back_stale(self):
         """After Pi-hole has its new settings, so it never depends on something that's gone."""
@@ -619,7 +674,7 @@ class Installer:
             self.m.state["memory"] = True
             self.m.save()
             self.m.write(CMDLINE, self.m.read(CMDLINE).rstrip() + f" {MEMORY}\n")
-            self.restart_needed = True
+            self.needs_restart()
 
     def ask_for_a_login(self):
         managed = self.m.state.get("files", {})
@@ -631,7 +686,11 @@ class Installer:
         for path in (LIGHTDM, CONSOLE_LOGIN):
             if path in managed:
                 self.m.note(path)
+        self.needs_restart()
+
+    def needs_restart(self):
         self.restart_needed = True
+        self.m.write(RESTART, "*** System restart required ***\n", 0o644)
 
     def turn_on(self, units):
         for unit in units:
@@ -671,6 +730,9 @@ class Installer:
         if not self.wanted_lists():
             self.say("Everything answers. Note: there are no blocklists in the settings file.")
             return
+        if self.download_waits() or self.empty_lists() == list(self.wanted_lists()):
+            raise InstallError("It's installed, but ads aren't blocked yet, because the blocklists couldn't be downloaded.\n"
+                               "Try again in a few minutes: sudo pinest apply")
         text = "Pi-hole answers, but doesn't block known ad addresses. Is blocking paused, or is there no blocklist?"
         if self.m.state.get("pihole", {}).get("installed") and BLOCKLISTS[0] in self.wanted_lists():
             raise InstallError(text)
@@ -711,6 +773,7 @@ class Installer:
             ours = [a for a in self.our_lists() if a in self.lists_now()]
             if ours:
                 self.change_lists([], ours)
+                self.download_lists()
         now, new = self.pihole_now(), {}
         for key, value in pihole.get("before", {}).items():
             if key == "misc.dnsmasq_lines":      # lines the owner added since then stay
@@ -748,5 +811,6 @@ class Installer:
         text = m.read(CMDLINE)
         if m.state.get("memory") and text is not None:
             m.write(CMDLINE, " ".join(w for w in text.split() if w != MEMORY) + "\n")
-        self.restart_needed = login or bool(m.state.get("memory"))
+        if login or m.state.get("memory"):
+            self.needs_restart()
         m.forget()

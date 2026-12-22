@@ -114,8 +114,8 @@ class Questions:
             self.say(help)
         return self._read(f"{question}: ", self._ask_hidden).strip()
 
-    def install(self, installer):
-        installer.apply()
+    def install(self, installer, work):
+        work()
 
     def _read(self, prompt, ask=None):
         try:
@@ -238,8 +238,9 @@ def summary(steps):
     return lines
 
 
-def run(machine, installer_for, load, q, dns, set_password):
-    """Asks, shows, and applies. Returns the installer that did it. set_password(password, pihole_too) saves the new one."""
+def run(machine, installer_for, load, q, dns, set_password, start=lambda installer, work: work):
+    """Asks, shows, and applies. Returns the installer that did it. set_password(password, pihole_too) saves the new one, and
+    gives a note if there's something to tell. start: see apart.py."""
     try:
         before = load(SETTINGS) if machine.read(SETTINGS) is not None else None
     except SettingsError as exc:
@@ -261,9 +262,13 @@ def run(machine, installer_for, load, q, dns, set_password):
     if steps and not q.confirm(steps):
         raise Stopped("Stopped. Nothing was changed.")
     save(machine, settings, before)
-    q.install(installer)
-    if password:
-        set_password(password, pihole_too)
+
+    def work():      # the password too, so it's also there when the connection is lost
+        installer.apply()
+        note = password and set_password(password, pihole_too)
+        if note:
+            installer.say(f"Note: {note}")
+    q.install(installer, start(installer, work))
     return installer
 
 

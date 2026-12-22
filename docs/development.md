@@ -8,7 +8,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide, and this page. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
@@ -51,7 +51,10 @@ npm --prefix base/dashboard/web run dev
 ## Rules
 
 - The house must never lose internet because of the Pi. Test DNS before switching to it, and switch back if the test fails.
-- `apply` can run any number of times. What it changes must show in `plan()`, so a second run has an empty plan, and must go back with `undo`.
+- Every installation can stop at any moment. The same command again must finish it, so write down what's going to happen before doing it.
+- Work that changes the Pi runs through `apart.start`, so it survives a lost connection. Whatever belongs to it, such as saving the password, goes inside.
+- Passwords in a command: add the word before it to `SECRET` in `machine.py`, which keeps it out of the log and the errors.
+- `apply` can run any number of times. What it changes must show in `plan()`, so a second run has an empty plan (except for a blocklist that stays empty, which is tried again), and must go back with `undo`.
 - `uninstall` removes only what `added.json` lists, and of that nothing that another package needs or that has settings of the owner's own.
 - Commands print through `show` and `fail` and ask through `asker()`, so they look the same everywhere and still work in a plain terminal.
 - Change files only through `Machine.manage`, which remembers what was there.

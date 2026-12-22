@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import dns, network, setup, terminal
+from . import apart, dns, network, setup, terminal
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
@@ -44,8 +44,10 @@ def main(args):
             case ["router"]:
                 return router(Machine(), load(SETTINGS))
             case ["doctor"]:
+                apart.check_free()
                 return doctor(installer())
             case ["apply", "--check"]:
+                apart.check_free()
                 return check(installer())
             case ["apply"]:
                 return need_root() or apply(installer())
@@ -70,6 +72,7 @@ def main(args):
 
 def need_root():
     if os.geteuid() == 0:
+        apart.check_free()
         return 0
     fail(f"Run it with sudo: sudo pinest {' '.join(sys.argv[1:])}")
     return 1
@@ -77,16 +80,14 @@ def need_root():
 
 def run_setup(any_machine):
     machine = Machine()
-    notes = []
 
     def set_password(chosen, pihole_too):
         if save_password(chosen, pihole_too):
-            notes.append("Your password couldn't be saved everywhere. To set it again: sudo pinest password admin")
-        elif not pihole_too:
-            notes.append("Pi-hole's page keeps its own password.")
+            return "Your password couldn't be saved everywhere. To set it again: sudo pinest password admin"
+        return "" if pihole_too else "Pi-hole's page keeps its own password."
     try:
         installer = setup.run(machine, lambda s: Installer(machine, s, any_machine=any_machine), load, asker(), dns,
-                              set_password)
+                              set_password, apart.start)
     except KeyboardInterrupt:
         show("\nStopped. If it had already started changing things, go on with: sudo pinest setup")
         return 1
@@ -96,10 +97,24 @@ def run_setup(any_machine):
     settings = installer.settings
     show("\nThe Pi is ready. Now the router.\n")
     router(machine, settings)
-    show("\n".join([pages(settings, "After that, your pages are at:"), *notes]))
+    show(pages(settings, "After that, your pages are at:"))
     if installer.restart_needed:
-        show("Restart the Pi once, for the settings that need it: sudo reboot")
+        offer_restart()
     return 0
+
+
+def offer_restart():
+    print()
+    try:
+        now = asker().yes("Some settings start working after a restart. Restart the Pi now? It takes about a minute", False,
+                          label="Restart", answers=("Now", "Later"))
+    except setup.Stopped:
+        now = False
+    if now:
+        show("Restarting. After that, run: pinest doctor")
+        subprocess.run(["systemctl", "reboot"])
+    else:
+        show("Restart it when it suits you: sudo reboot")
 
 
 def asker():
@@ -123,6 +138,7 @@ def wait(text, work):
 
 
 def work(installer, run, title, steps):
+    run = apart.start(installer, run)
     if terminal.capable():
         terminal.run_steps(installer, run, title, steps)
     else:

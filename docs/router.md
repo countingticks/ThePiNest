@@ -16,17 +16,31 @@ see ads. We recommend having it. `pinest router` suggests the router itself, if 
 
 ## Where to find it
 
-| Router | Reserve the address | DNS for your devices |
-|---|---|---|
-| TP-Link Archer | Advanced → Network → DHCP Server → Address Reservation | Advanced → Network → DHCP Server, Primary and Secondary DNS |
-| Others | Look for DHCP, LAN or Home network. The maker's help pages usually list it under "address reservation" | The same page, often called DNS server or name server |
+Every router can be different, even two of the same brand, but they nearly all have the same two settings under one of these names.
 
-Only TP-Link has been tried. If you have another router, tell us where you found it and we'll add it.
+1. **Open the router's page.** `pinest router` shows its address, which it reads from the Pi's own connection. The password is often on a sticker
+   on the router. Some routers, mostly Wi-Fi sets with several boxes, only have an app: the same settings are in there.
+2. **Find the page about DHCP.** Look under LAN, Local network, Home network, Network or Advanced. If there's a simple and an advanced view, choose
+   the advanced one.
+3. **Reserve the address there.** If the router shows a list of connected devices, choose the Pi in it. Otherwise fill in the MAC address and the IP
+   address from `pinest router`.
+4. **Change the DNS servers there.** They're close to the range of addresses that the router hands out.
+
+| What you need | What routers call it |
+|---|---|
+| Always the same address | Address reservation, DHCP reservation, static lease, static DHCP, fixed address, IP binding, "always assign this device the same address" |
+| DNS for your devices | DNS server, name server, primary and secondary DNS, DHCP option 6 |
+
+**Can't find it?** Search the web for your router's model with "DHCP reservation" and "LAN DNS server". The model is on the sticker.
+
+**Not this one:** the DNS servers on the page about the internet connection (WAN). With those changed, everything seems to come from the router, and
+the Pi can't tell your devices apart. On some routers the internet then also stops when the Pi is off.
 
 ## When the router can't do it
 
 **It can't reserve an address.** Give the Pi a fixed one that the router never gives to others. Look up the range its DHCP hands out, such as
-`.100` to `.199`, and pick one outside it. On the Pi, with your own values (`nmcli connection show` lists the names):
+`.100` to `.199`, and pick one outside it. On the Pi, with
+your own values instead of these (`nmcli connection show` lists the names, and `ip route` shows the router after "via"):
 
 ```bash
 sudo nmcli connection modify "NAME" ipv4.method manual ipv4.addresses 192.168.1.50/24 ipv4.gateway 192.168.1.1 ipv4.dns 192.168.1.1

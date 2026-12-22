@@ -37,6 +37,9 @@ One settings file, [`pinest.toml`](pinest/pinest.example.toml), decides everythi
 | `sudo pinest uninstall` | Removes ThePiNest and what it installed. What was there before stays |
 | `sudo pinest password admin` | Sets a new password for the dashboard and Pi-hole |
 
+**If something goes wrong:** the installation goes on by itself when your connection drops, and running the same command again finishes what was
+interrupted. Everything it did is in `/var/log/pinest.log`, which only root can read. It has addresses of your home network in it, but no passwords.
+
 **Blocklists:** `sudo pinest setup` offers a standard and a stronger choice, and takes the addresses of your own lists. They're saved in
 `/etc/pinest/pinest.toml`, under `[dns]`. After changing them there, run `sudo pinest apply`:
 

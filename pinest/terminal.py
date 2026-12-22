@@ -394,8 +394,8 @@ class ColourfulQuestions(Questions):
         return self._groups([(title, ", ".join(items), color)
                              for (title, items), color in zip(groups.items(), (ORANGE, TEAL, PINK)) if items])
 
-    def install(self, installer):
-        run_steps(installer, installer.apply, "Installing", installer.STEPS, self.terminal)
+    def install(self, installer, work):
+        run_steps(installer, work, "Installing", installer.STEPS, self.terminal)
 
     # ── Drawing ───────────────────────────────────────────────────────────
 

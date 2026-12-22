@@ -63,7 +63,10 @@ def style_line(top, bottom):
     return "  " + "".join(f"\x1b[38;5;{COLOURS[a]};48;5;{COLOURS[b]}m▀" for a, b in zip(top, bottom)) + "\x1b[0m"
 
 
-COMMAND = r"(?:sudo )?pinest (?:setup|router|doctor|apply --check|apply|undo|password admin)|sudo reboot"
+COMMAND = r"(?:sudo )?pinest (?:setup|router|doctor|apply --check|apply|undo|uninstall|password (?:admin|pihole)|generate SETTINGS FOLDER)|sudo reboot"
+# How a line begins, and the colour that beginning gets.
+BADGES = {"The Pi is ready": GREEN, "Everything works": GREEN, "Everything is as the settings say": GREEN, "Done": GREEN, "Undone": GREEN,
+          "Saved": GREEN, "ThePiNest is gone": GREEN, "Your router": ORANGE, "This would change": ORANGE, "Not yet": RED, "Stopped": YELLOW}
 
 
 def paint(text):
@@ -73,19 +76,21 @@ def paint(text):
     for line in text.split("\n"):
         line = re.sub("^ {9}(?=\\S)", "   ", line)      # what doctor says below a problem
         indent = " " * (len(line) - len(line.lstrip()))
-        fits = [line] if len(line) <= width else textwrap.wrap(line, width, subsequent_indent=indent, break_long_words=False)
+        fits = [line] if len(line) <= width else textwrap.wrap(line, width, subsequent_indent=indent, break_long_words=False, break_on_hyphens=False)
         lines += ["  " + _paint_line(part) if part else "" for part in fits]
     return "\n".join(lines)
 
 
 def _paint_line(line):
-    if line == "The Pi is ready. Now the router.":
-        return badge("The Pi is ready", GREEN) + "  Now the router."
+    if start := re.match(rf"({'|'.join(BADGES)})[.:]( .*)?$", line):
+        return badge(start[1], BADGES[start[1]]) + (" " + _paint_words(start[2]) if start[2] else "")
+    if count := re.match(r"(\d+ problems? to solve)\.(.*)$", line):
+        return badge(count[1], RED) + " " + count[2]
+    if item := re.match(r"  - (.*)$", line):
+        return f"{style('●', ORANGE)} {_paint_words(item[1])}"
     if done := re.match(r"(ok|note|PROBLEM) +(.*)$", line):
         mark = {"ok": style("✔", GREEN, bold=True), "note": style("!", YELLOW, bold=True), "PROBLEM": badge("Problem", RED)}
         return f"{mark[done[1]]}  {_paint_words(done[2])}"
-    if line.startswith("Everything works."):
-        return badge("Everything works", GREEN) + line[17:]
     if step := re.match(r"(\d)\. (.*)$", line):
         return f"{badge(step[1], ORANGE)} {style(step[2], bold=True)}"
     if page := re.match(r"  (\S.*?)( {2,})(http://\S+)$", line):
@@ -99,6 +104,24 @@ def _paint_line(line):
 def _paint_words(line):
     line = re.sub(COMMAND, lambda m: style(m[0], ORANGE, bold=True), line)
     return re.sub(r"http://[^\s,]*[^\s,.]", lambda m: style(m[0], TEAL), line)
+
+
+def paint_help(usage):
+    """The list of commands, from the text of __main__.py."""
+    lines = ["", "  " + badge("ThePiNest", ORANGE) + "  What the pinest command can do", ""]
+    width = min(shutil.get_terminal_size().columns, WIDTH) - 34
+    for command, does in re.findall(r"^ *((?:sudo )?pinest \S.*?) {2,}(.*)$", usage, re.M):
+        color = RED if "uninstall" in command else ORANGE if command.startswith("sudo") else TEAL
+        first, *more = textwrap.wrap(does, width, break_on_hyphens=False)
+        long = len(command) > 29
+        lines += [f"  {style(command, color, bold=True)}"] if long else []
+        lines += [f"  {style(f'{'' if long else command:<29}', color, bold=True)}  {first}", *(" " * 33 + line for line in more)]
+    return "\n".join([*lines, ""])
+
+
+def paint_error(text):
+    first, *more = text.strip("\n").split("\n")
+    return "\n" + style("  ✘ ", RED, bold=True) + paint("\n".join([first, *more])).removeprefix("  ") + "\n"
 
 
 def capable(env=os.environ, stdin=None, stdout=None):
@@ -314,6 +337,41 @@ class ColourfulQuestions(Questions):
             self.terminal.keep([line for step in steps for line in self._wrap(step, "  - ", "    ")] + [""])
             options.remove(answer)
 
+    def agree(self, title, groups, word, details=()):
+        colors = {"Stops": YELLOW, "Puts back": TEAL, "Removes": RED, "Deletes": RED, "Stays": GREEN}
+        self.terminal.keep(["  " + badge(word, RED if word == "Uninstall" else ORANGE) + "  " + style(title, bold=True), "",
+                            *self._groups([(verb, what, colors.get(verb, PINK)) for verb, what in groups]), ""])
+        self.number = 1
+        options = [word, *(["Show details"] if details else []), "Stop"]
+        while True:
+            answer = options[self.pick("", options, len(options) - 1)]
+            if answer != "Show details":
+                return answer == word
+            self.terminal.keep([line for step in details for line in self._wrap(step, "  - ", "    ")] + [""])
+            options.remove(answer)
+
+    def secret(self, question, label="", help=""):
+        typed = ""
+        with self.terminal.quiet():
+            while True:
+                self._show(label, question, help, [self._field("•" * len(typed), True)], "", "Enter to confirm. Leave it empty to skip")
+                pressed = self._key()
+                if pressed == "enter":
+                    break
+                if pressed in ("backspace", "clear"):
+                    typed = typed[:-1] if pressed == "backspace" else ""
+                elif len(pressed) == 1:
+                    typed += pressed
+            self._answered(label, "•" * 8 if typed else "Skipped")
+        return typed.strip()
+
+    def _groups(self, groups):
+        lines, size = [], max(len(title) for title, _, _ in groups)
+        for title, text, color in groups:
+            first, *more = self._wrap(text, indent=size + 5)
+            lines += ["  " + badge(f"{title:<{size}}", color) + f"  {first}", *(" " * (size + 6) + line for line in more)]
+        return lines
+
     def _overview(self, steps):
         """The plan in groups, each with its own colour."""
         names = {"pinest-home": "the home page", "pinest-dashboard": "the dashboard", "pinest-watchdog": "the automatic restarts"}
@@ -332,12 +390,8 @@ class ColourfulQuestions(Questions):
                         else step.removeprefix("Write ") if step.startswith("Write ") else step[0].lower() + step[1:])
                 if text not in groups["Set up"]:
                     groups["Set up"].append(text)
-        lines = []
-        for (title, items), color in zip(groups.items(), (ORANGE, TEAL, PINK)):
-            if items:
-                first, *more = self._wrap(", ".join(items), indent=12)
-                lines += ["  " + badge(f"{title:<7}", color) + f"  {first}", *(" " * 13 + line for line in more)]
-        return lines
+        return self._groups([(title, ", ".join(items), color)
+                             for (title, items), color in zip(groups.items(), (ORANGE, TEAL, PINK)) if items])
 
     def install(self, installer):
         run_steps(installer, installer.apply, "Installing", installer.STEPS, self.terminal)
@@ -347,7 +401,7 @@ class ColourfulQuestions(Questions):
     def _show(self, label, question, help, body, problem, keys):
         lines = []
         if label:
-            if self.number > 1:
+            if self.number != 1:
                 lines.append("")
             count = f"{self.number} of {self.total}" if self.total else ""
             lines.append("  " + badge(label, self.accent) + style(f"  {count}", MUTED))
@@ -368,7 +422,7 @@ class ColourfulQuestions(Questions):
 
     def _wrap(self, text, first="", rest="", indent=0):
         width = self.terminal.size()[0] - 4 - indent
-        return textwrap.wrap(text, width, initial_indent=first, subsequent_indent=rest) or [""]
+        return textwrap.wrap(text, width, initial_indent=first, subsequent_indent=rest, break_on_hyphens=False) or [""]
 
     def _key(self):
         pressed = self.terminal.key()

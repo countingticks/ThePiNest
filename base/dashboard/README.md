@@ -13,7 +13,7 @@ dashboard/
 │   ├── pihole.py             Pi-hole's numbers and pausing
 │   ├── auth.py               password, sessions, sign-in limits
 │   ├── history.py            7 days of readings
-│   ├── passwords.py          sets the two passwords
+│   ├── passwords.py          saves the two passwords, for `pinest password`
 │   ├── watchdog.py           restarts stuck services, a separate program. Its limits are at the top
 │   └── sample.py, sample-services.json, test_server.py   made-up data and tests
 └── web/                     Vite + React + TypeScript + Tailwind source, built into web/dist

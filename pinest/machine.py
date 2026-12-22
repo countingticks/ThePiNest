@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+ADDED = "/var/lib/pinest/added.json"
 STATE = "/var/lib/pinest/state.json"
 BEFORE = "/var/lib/pinest/before"
 
@@ -29,10 +30,10 @@ class Machine:
 
     # ── Commands ──────────────────────────────────────────────────────────
 
-    def run(self, *args, timeout=60, env=None):
-        """(worked, output)"""
+    def run(self, *args, timeout=60, env=None, answers=""):
+        """(worked, output). answers: what to type when it asks something."""
         try:
-            done = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            done = subprocess.run(args, input=answers, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, errors="replace", timeout=timeout, env={**os.environ, **(env or {})})
             return done.returncode == 0, done.stdout
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -92,6 +93,17 @@ class Machine:
 
     def save(self):
         self.write(STATE, json.dumps(self.state, indent=2) + "\n", 0o600)
+
+    def added(self):
+        """What pinest installed. Unlike the state it's still there after undo, for uninstall."""
+        text = self.read(ADDED)
+        if text:
+            return {"packages": [], "pihole": False, **json.loads(text)}
+        # Installed by a version that didn't write it down separately.
+        return {"packages": self.state.get("packages", []), "pihole": bool(self.state.get("pihole", {}).get("installed"))}
+
+    def remember(self, **more):
+        self.write(ADDED, json.dumps({**self.added(), **more}, indent=2) + "\n", 0o600)
 
     def forget(self):
         self.path(STATE).unlink(missing_ok=True)

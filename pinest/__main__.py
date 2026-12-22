@@ -5,6 +5,7 @@
   pinest apply --check           shows what would change, changes nothing
   sudo pinest apply              applies /etc/pinest/pinest.toml. Safe to run again
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
+  sudo pinest uninstall          removes ThePiNest and everything it installed
   sudo pinest password admin     sets one password for the dashboard and Pi-hole's page
   sudo pinest password pihole    gives the dashboard Pi-hole's app password
   pinest generate SETTINGS FOLDER    writes the generated files into a folder, to look at
@@ -21,7 +22,8 @@ from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
 from .machine import Machine
 from .parts import ROOT, PartError, base_parts
-from .settings import SettingsError, load
+from .settings import Settings, SettingsError, load
+from .uninstall import Uninstaller
 
 SETTINGS = setup.SETTINGS
 
@@ -49,48 +51,47 @@ def main(args):
                 return need_root() or apply(installer())
             case ["undo"] | ["undo", "--yes"]:
                 return need_root() or undo(installer(), "--yes" in args)
+            case ["uninstall"] | ["uninstall", "--yes"]:
+                return need_root() or uninstall(any_machine, "--yes" in args)
             case ["password", ("admin" | "pihole") as which]:
                 return need_root() or password(which)
-        print(__doc__)
+        print(terminal.paint_help(__doc__) if terminal.capable() else __doc__)
         return 0 if args in ([], ["help"], ["--help"], ["-h"]) else 2
     except SettingsError as exc:
-        print("These settings can't be used yet:")
-        for problem in exc.problems:
-            print(f"  - {problem}")
+        fail("\n".join(["These settings can't be used yet:", *(f"  - {problem}" for problem in exc.problems)]))
     except (InstallError, PartError) as exc:
-        print(f"\n{exc}")
+        fail(f"\n{exc}")
     except setup.Stopped as exc:
-        print(exc)
+        show(str(exc))
     except KeyboardInterrupt:
-        print("\nStopped halfway. Run the same command again to finish it.")
+        show("\nStopped. If it had already started changing things, run the same command again to finish it.")
     return 1
 
 
 def need_root():
     if os.geteuid() == 0:
         return 0
-    print("Run it with sudo.")
+    fail(f"Run it with sudo: sudo pinest {' '.join(sys.argv[1:])}")
     return 1
 
 
 def run_setup(any_machine):
     machine = Machine()
     notes = []
-    questions = terminal.ColourfulQuestions() if terminal.capable() else setup.Questions()
 
     def set_password(chosen, pihole_too):
-        if first_password(chosen, pihole_too):
+        if save_password(chosen, pihole_too):
             notes.append("Your password couldn't be saved everywhere. To set it again: sudo pinest password admin")
         elif not pihole_too:
             notes.append("Pi-hole's page keeps its own password.")
     try:
-        installer = setup.run(machine, lambda s: Installer(machine, s, any_machine=any_machine), load, questions, dns,
+        installer = setup.run(machine, lambda s: Installer(machine, s, any_machine=any_machine), load, asker(), dns,
                               set_password)
     except KeyboardInterrupt:
-        print("\nStopped. If it had already started changing things, go on with: sudo pinest setup")
+        show("\nStopped. If it had already started changing things, go on with: sudo pinest setup")
         return 1
     except InstallError as exc:
-        show(f"\n{exc}\n\nWhen that's solved, go on with: sudo pinest setup")
+        fail(f"\n{exc}\n\nWhen that's solved, go on with: sudo pinest setup")
         return 1
     settings = installer.settings
     show("\nThe Pi is ready. Now the router.\n")
@@ -101,8 +102,24 @@ def run_setup(any_machine):
     return 0
 
 
+def asker():
+    return terminal.ColourfulQuestions() if terminal.capable() else setup.Questions()
+
+
 def show(text):
     print(terminal.paint(text) if terminal.capable() else text)
+
+
+def fail(text):
+    print(terminal.paint_error(text) if terminal.capable() else text)
+
+
+def wait(text, work):
+    """For what takes a few seconds. Only the colourful version says so."""
+    if not terminal.capable():
+        return work()
+    print()
+    return asker().busy(text, work)
 
 
 def work(installer, run, title, steps):
@@ -128,29 +145,28 @@ def pages(settings, title):
 
 
 def router(machine, settings):
+    second = wait("Looking at your network...", lambda: network.second_dns(settings, dns))
     mac = next((c.mac for c in network.cards(machine) if c.name == settings.interface), "")
-    show(network.router_steps(settings, mac, network.second_dns(settings, dns)))
+    show(network.router_steps(settings, mac, second))
     return 0
 
 
 def doctor(installer):
-    found = Doctor(installer).run()
+    found = wait("Testing everything...", Doctor(installer).run)
     show(report(found))
     return 1 if any(level == PROBLEM for level, _, _ in found) else 0
 
 
 def check(installer):
-    found, steps = installer.problems(), installer.plan()
+    found, steps = wait("Comparing...", lambda: (installer.problems(), installer.plan()))
     if found:
-        print("It can't be applied yet:")
-        print("".join(f"  - {p}\n" for p in found))
+        show("Not yet: this has to be solved first\n" + "".join(f"  - {p}\n" for p in found))
     if steps == [NEEDS_SUDO]:
-        print(f"Nothing to change, as far as can be seen. {NEEDS_SUDO}")
+        show(f"Nothing to change, as far as can be seen. {NEEDS_SUDO}")
     elif steps:
-        print("This would change:")
-        print("".join(f"  - {s}\n" for s in steps) + "\nNothing was changed.")
+        show("This would change:\n" + "".join(f"  - {s}\n" for s in steps) + "\nNothing was changed.")
     else:
-        print("Nothing to change: everything is as the settings say.")
+        show("Everything is as the settings say. Nothing to change.")
     return 1 if found else 0
 
 
@@ -158,32 +174,115 @@ def apply(installer):
     work(installer, installer.apply, "Applying", installer.STEPS)
     show(pages(installer.settings, "\nDone. Once your devices use the Pi for DNS, your pages are at:"))
     if installer.restart_needed:
-        print("To finish, restart the Pi: sudo reboot")
+        show("To finish, restart the Pi: sudo reboot")
     return 0
 
 
 def undo(installer, sure):
-    print("This stops the home page and the dashboard, and puts back the settings pinest changed.")
-    print("Pi-hole and the other programs stay installed. Your settings, passwords and the dashboard's history stay too.")
-    if not sure and input("Go on? Type yes: ").strip().lower() != "yes":
-        print("Nothing was changed.")
-        return 1
+    if terminal.capable():
+        print()
+    if not sure and not asker().agree("Puts the Pi back how it was before", [
+            ("Stops", "the home page and the dashboard"), ("Puts back", "the settings pinest changed"),
+            ("Stays", "Pi-hole and the other programs, your settings, your password and the dashboard's history")], "Undo"):
+        raise setup.Stopped("Stopped. Nothing was changed.")
     work(installer, installer.undo, "Undoing", installer.UNDO_STEPS)
     if installer.pihole_moved():
-        print(f"\nPi-hole still works. Its page is at http://{installer.settings.ip}:8081/admin")
-    print("\nUndone. To remove what's left: sudo rm -r /opt/pinest /etc/pinest /var/lib/pinest-dashboard /usr/local/bin/pinest")
+        show(f"\nPi-hole still works. Its page is at http://{installer.settings.ip}:8081/admin")
+    show("\nUndone. To set it up again: sudo pinest setup\nTo remove the programs too: sudo pinest uninstall")
     if installer.restart_needed:
-        print("To finish, restart the Pi: sudo reboot")
+        show("To finish, restart the Pi: sudo reboot")
+    return 0
+
+
+def uninstall(any_machine, sure):
+    machine, q = Machine(), asker()
+    try:
+        settings = load(SETTINGS)
+    except SettingsError:      # gone or broken, and that shouldn't keep anyone from removing it
+        settings = None
+    installer = Installer(machine, settings or Settings("192.168.1.2", "eth0", "192.168.1.1"), any_machine=any_machine)
+    remover = Uninstaller(installer)
+    ours = remover.has_our_pihole()
+    pihole = ours and (sure or q.yes("Remove Pi-hole too? Its blocklists, settings and history go with it", label="Pi-hole",
+                                     answers=("Remove it", "Keep it")))
+    if pihole and settings and not sure:
+        given = network.handed_out_dns(machine, settings.interface)
+        if given and set(given[0]) == {settings.ip} and not q.yes(
+                "Your router gives your devices only this Pi for DNS, so they'd lose the internet. Have you changed that in the router?",
+                False, label="Router", answers=("Changed", None)):
+            raise setup.Stopped("Stopped. Nothing was changed. First take the Pi out of the DNS settings in your router.")
+    named, along = wait("Looking at what can go...", lambda: remover.choose(pihole))
+    stays = [*(["Pi-hole"] if installer.pihole_installed() and not pihole else []),
+             *(f"{name}, because {why}" for name, why in remover.kept.items()), "everything that was here before"]
+    programs = ["Pi-hole" if p == "pihole-meta" else p for p in reversed(named)]
+    if along:
+        programs.append(f"{len(along)} packages that came with them")
+    groups = [("Removes", ", ".join(["the home page", "the dashboard", *programs])),
+              ("Deletes", "the settings, the password and the dashboard's history" + (", and Pi-hole's lists and history" if pihole else "")),
+              ("Puts back", "the settings of the Pi that pinest changed"), ("Stays", ", ".join(stays))]
+    if not sure and not q.agree("This can't be undone", groups, "Uninstall", [f"Remove {p}" for p in [*named, *along]]):
+        raise setup.Stopped("Stopped. Nothing was changed.")
+    work(installer, remover.run, "Uninstalling", remover.STEPS)
+
+    lines = ["", "ThePiNest is gone.", ""]
+    if pihole and settings:
+        lines += [f"Your router. Open http://{settings.router} and take the Pi out again:",
+                  f"  - Remove {settings.ip} from the DNS servers. Empty or automatic is fine",
+                  "  - The reserved address can stay, or go if you don't need it",
+                  "Then turn Wi-Fi off and on again on your devices.", ""]
+    elif settings and installer.pihole_moved():
+        lines += [f"Pi-hole still works. Its page is at http://{settings.ip}:8081/admin",
+                  "To choose a new password for it: sudo pihole setpassword", ""]
+    if "caddy" in remover.kept:
+        lines.append("Caddy is off now. To use it for your own sites: sudo systemctl enable --now caddy")
+    if installer.restart_needed:
+        lines.append("To finish, restart the Pi: sudo reboot")
+    show("\n".join(lines).rstrip("\n"))
     return 0
 
 
 def password(which):
-    return run_passwords([which])
+    if not Path(PASSWORDS).is_dir():
+        raise InstallError("There's nothing to set a password for yet. First run: sudo pinest setup")
+    q = asker()
+    return admin_password(q) if which == "admin" else app_password(q)
 
 
-def first_password(chosen, pihole_too):
+def admin_password(q):
+    chosen = q.new_password("the dashboard and Pi-hole")
+    # Nobody knows a random one, so then there's nothing to ask.
+    too = Path(PIHOLE_PASSWORD).exists() or q.yes("Use it for Pi-hole's page too?", label="Pi-hole", answers=("The same password", "Keeps its own"))
+    failed = wait("Saving...", lambda: save_password(chosen, too))
+    if failed and too:
+        fail("Pi-hole's page keeps its old password, because Pi-hole didn't take this one. The dashboard has the new one, so they're "
+             "separate now. To try again: sudo pinest password admin")
+        return 1
+    if failed:
+        raise InstallError("The password couldn't be saved.")
+    show(f"\nSaved. {'The dashboard and Pi-hole have' if too else 'The dashboard has'} the new password. Anyone signed in to the dashboard is signed out.")
+    return 0
+
+
+def app_password(q):
+    help = "Made in Pi-hole under Settings, Web interface / API. The dashboard uses it for Pi-hole's numbers."
+    while True:
+        chosen = q.secret("Pi-hole app password", label="App password", help=help)
+        if not chosen:
+            show("\nStopped. Nothing was changed.")
+            return 1
+        result = wait("Trying it...", lambda: run_passwords(["app"], input=chosen.encode()))
+        if result != 2:
+            break
+        help = "Pi-hole refused it. Try again, or leave it empty to stop."
+    if result not in (0, 3):
+        raise InstallError("The password couldn't be saved.")
+    show("\nSaved. " + ("Pi-hole accepts it." if result == 0 else "Pi-hole didn't answer, so it isn't tested."))
+    return 0
+
+
+def save_password(chosen, pihole_too):
     """Through its input, because everyone on the Pi can see the words of a command."""
-    return run_passwords(["first", *(["pihole"] if pihole_too else [])], input=chosen.encode())
+    return run_passwords(["admin", *(["pihole"] if pihole_too else [])], input=chosen.encode())
 
 
 def run_passwords(args, **more):

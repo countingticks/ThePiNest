@@ -13,7 +13,7 @@ from pathlib import Path
 from pinest.dns import Answer
 from pinest.generate import PASSWORDS
 from pinest.install import APP_PASSWORD, CADDYFILE, CMDLINE, IMPORT, PIHOLE_CLI, PIHOLE_TOML, UNUSED, Installer, InstallError
-from pinest.machine import STATE, CommandError, Machine
+from pinest.machine import ADDED, STATE, CommandError, Machine
 from pinest.parts import ROOT
 from pinest.settings import Settings
 
@@ -38,7 +38,7 @@ class FakePi(Machine):
     def has(self, command):
         return False
 
-    def run(self, *args, timeout=60, env=None):
+    def run(self, *args, timeout=60, env=None, answers=""):
         self.commands.append(" ".join(args))
         if self.fail and re.search(self.fail, self.commands[-1]):
             return False, "it failed"
@@ -56,15 +56,33 @@ class FakePi(Machine):
     def run_ss(self, *_):
         return self.ports
 
-    def run_dpkg_query(self, _, wanted, name):
+    def run_dpkg_query(self, _, wanted, name=None):
+        if name is None:
+            return "".join(f"{p} ii \n" for p in self.packages)
         if "Conffiles" in wanted:
             return f" {CADDYFILE} {hashlib.md5(CADDY_DEFAULT.encode()).hexdigest()}\n"
         return "install ok installed" if name in self.packages else False
 
-    def run_apt_get(self, what, *args):
+    # What Debian's packages need, here: package: what came with it.
+    along, needs = {"caddy": {"libnss3-tools"}, "pihole-meta": {"jq", "dialog"}}, {}
+
+    def run_apt_get(self, *args):
+        pretend = "-s" in args
+        what, *args = [a for a in args if a != "-s"]
+        if what in ("purge", "autoremove"):
+            named = {a for a in args if not a.startswith("-")}
+            gone = named | {p for p, needed in self.needs.items() if p in self.packages and needed & named}
+            if "--autoremove" in args:
+                gone |= {x for p in named for x in self.along.get(p, ())} & self.packages
+            if not pretend:
+                assert gone == named, "apt would remove more than was shown"
+                self.packages -= gone
+                if "caddy" in gone:
+                    self.path(CADDYFILE).unlink()
+            return "".join(f"Purg {p} [1.0]\n" for p in gone)
         if what == "install":
             new = {a for a in args if not a.startswith("-")} - self.packages
-            self.packages |= new
+            self.packages |= new | {x for p in new for x in self.along.get(p, ())}
             self.running |= new & {"caddy", "unbound"}
             if "caddy" in new:
                 self.write(CADDYFILE, CADDY_DEFAULT)
@@ -95,14 +113,25 @@ class FakePi(Machine):
     def run_id(self, _, user):
         return user in self.users
 
+    def run_userdel(self, user):
+        self.users.discard(user)
+        return ""
+
     def run_useradd(self, *args):
         self.users.add(args[-1])
         return ""
 
     def run_bash(self, script, *args):
+        if script == "/opt/pihole/uninstall.sh":
+            self.path("/usr/bin/pihole-FTL").unlink()
+            self.packages.discard("pihole-meta")
+            self.running.discard("pihole-FTL")
+            return ""
         assert args == ("--unattended",) and self.read(PIHOLE_TOML), "Pi-hole's installer would ask questions"
         self.write("/usr/bin/pihole-FTL", "")
         self.write(PIHOLE_CLI, "cli")
+        self.write("/opt/pihole/uninstall.sh", "")
+        self.packages |= {"pihole-meta", "jq", "dialog"}
         self.running.add("pihole-FTL")
         return ""
 
@@ -261,7 +290,7 @@ class InstallTest(PiTest):
         self.assertEqual(self.pi.masked, set())
         self.assertTrue(set(UNUSED) <= self.pi.enabled)
         self.assertIsNone(self.pi.read(STATE))
-        self.assertFalse([p for p in self.pi.snapshot() if "pinest" in p and "pihole-password" not in p])
+        self.assertFalse([p for p in self.pi.snapshot() if "pinest" in p and "pihole-password" not in p and not ADDED.endswith(Path(p).name)])
         with self.assertRaisesRegex(InstallError, "Nothing to undo"):
             self.installer().undo()
 

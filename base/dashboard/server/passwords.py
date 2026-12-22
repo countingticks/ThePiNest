@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Sets the passwords. Run on the Pi:
+"""Saves the passwords for pinest, which asks for them:
 
     sudo pinest password admin     the password for the dashboard, and for Pi-hole's page if you want
     sudo pinest password pihole    the app password made in Pi-hole, for the numbers on the dashboard
 
-Nothing is shown while typing. The dashboard notices the change by itself.
+They come through its input, because everyone on the Pi can see the words of a command. The dashboard notices the change by itself.
 """
 
-import getpass
 import json
 import os
 import secrets
@@ -40,27 +39,6 @@ def save(name, text):
     os.replace(temp, CONFIG_DIR / name)
 
 
-def set_admin():
-    print("Choose the admin password, for the dashboard and Pi-hole's page.")
-    print("It crosses the home network unencrypted, so don't use it anywhere else.")
-    while True:
-        password = getpass.getpass("New password: ")
-        if not auth.MIN_LENGTH <= len(password) <= auth.MAX_LENGTH:
-            print(f"Use at least {auth.MIN_LENGTH} characters.")
-        elif getpass.getpass("Again: ") != password:
-            print("They don't match. Try again.")
-        else:
-            break
-    # Nobody knows a random one, so then there's nothing to ask.
-    too = FIRST_PIHOLE_PASSWORD.exists() or input("Use it for Pi-hole's page too? [Y/n]: ").strip().lower() not in ("n", "no")
-    changed = save_admin(password, too)
-    print("Saved for the dashboard. Anyone signed in is signed out.")
-    if changed:
-        print("Saved for Pi-hole's page.")
-    elif too:
-        print("Pi-hole's page keeps its old password, because Pi-hole didn't take this one. So they're separate now. To try again, run this again.")
-
-
 def save_admin(password, pihole_too):
     """True if Pi-hole's page has it too. Otherwise the dashboard remembers that the two are separate."""
     hashed = auth.hash_password(password)
@@ -71,8 +49,8 @@ def save_admin(password, pihole_too):
     return True
 
 
-def set_first(pihole_too):
-    """Used by pinest setup, which asked for the password and sends it here."""
+def set_admin(pihole_too):
+    """0 when it's saved everywhere it should be."""
     password = sys.stdin.buffer.read().decode()
     if not auth.MIN_LENGTH <= len(password) <= auth.MAX_LENGTH:
         return 1
@@ -154,31 +132,22 @@ def pihole_accepts(password):
     return bool(session.get("valid"))
 
 
-def set_pihole():
-    print("Paste the app password made in Pi-hole (the README says where). Press Enter to skip.")
-    while True:
-        password = getpass.getpass("Pi-hole app password: ").strip()
-        if not password:
-            print("Skipped. The dashboard works, but without Pi-hole's numbers and pausing.")
-            return
-        accepted = pihole_accepts(password)
-        if accepted is False:
-            print("Pi-hole refused it. Try again, or press Enter to skip.")
-            continue
-        save("pihole-password", password)
-        print("Pi-hole app password saved." if accepted else "Saved, but Pi-hole didn't answer, so it isn't tested.")
-        return
+def set_app_password():
+    """0: saved. 2: Pi-hole refused it. 3: saved, but Pi-hole didn't answer, so it isn't tested."""
+    password = sys.stdin.buffer.read().decode()
+    accepted = pihole_accepts(password)
+    if accepted is False:
+        return 2
+    save("pihole-password", password)
+    return 0 if accepted else 3
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["first"], ["first", "pihole"]):
-        sys.exit(set_first("pihole" in sys.argv))
-    what = {"admin": set_admin, "pihole": set_pihole}.get(sys.argv[1] if len(sys.argv) == 2 else "")
-    if not what:
-        sys.exit(__doc__)
-    if os.geteuid() != 0:
-        sys.exit("Run it with sudo.")
-    try:
-        what()
-    except (KeyboardInterrupt, EOFError):
-        sys.exit("\nStopped. Nothing was changed.")
+    match sys.argv[1:]:
+        case ["admin"]:
+            sys.exit(set_admin(False))
+        case ["admin", "pihole"]:
+            sys.exit(set_admin(True))
+        case ["app"]:
+            sys.exit(set_app_password())
+    sys.exit(__doc__)

@@ -99,6 +99,21 @@ class Questions:
         self.say("You can put it back later with: sudo pinest undo")
         return self.yes("\nGo on?")
 
+    def agree(self, title, groups, word, details=()):
+        """Before something that takes things away. groups: [(a verb, what)]. word: the button. Enter alone means no."""
+        self.say(title)
+        for verb, what in groups:
+            self.say(f"  {verb}: {what}")
+        for line in details:
+            self.say(f"  - {line}")
+        return self.yes("Go on?", False)
+
+    def secret(self, question, label="", help=""):
+        """One hidden answer, which may be empty."""
+        if help:
+            self.say(help)
+        return self._read(f"{question}: ", self._ask_hidden).strip()
+
     def install(self, installer):
         installer.apply()
 

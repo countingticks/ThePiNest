@@ -348,10 +348,20 @@ class Installer:
             return
         self.m.state["packages"] = sorted({*self.m.state.get("packages", []), *packages})
         self.m.save()
+        self.m.remember(packages=sorted({*self.m.added()["packages"], *packages}))
         self.say(f"Installing {', '.join(packages)}")
         quiet = {"DEBIAN_FRONTEND": "noninteractive"}
         self.m.do("apt-get", "update", "-q", timeout=600, env=quiet)
+        before = self.all_packages()
         self.m.do("apt-get", "install", "-y", "-q", *packages, timeout=1800, env=quiet)
+        self.remember_new(before)
+
+    def all_packages(self):
+        return set(re.findall(r"^(\S+) ii", self.m.do("dpkg-query", "-W", "-f=${Package} ${db:Status-Abbrev}\\n"), re.M))
+
+    def remember_new(self, before):
+        """Also what came along, so uninstall can take out exactly that."""
+        self.m.remember(new=sorted({*self.m.added().get("new", []), *(self.all_packages() - before)}))
 
     def set_up_unbound(self):
         if not self.settings.encrypted:
@@ -414,6 +424,7 @@ class Installer:
         self.m.state["pihole"] = {"installed": True, "before": {
             "dns.upstreams": plain, "misc.dnsmasq_lines": [], "dns.ignoreLocalhost": False}}
         self.m.save()
+        self.m.remember(pihole=True)
         if self.m.read(PIHOLE_TOML) is None:
             sections = {}
             for key, value in pihole_settings(self.settings).items():
@@ -423,7 +434,9 @@ class Installer:
         with tempfile.TemporaryDirectory() as folder:
             script = str(Path(folder) / "basic-install.sh")
             self.m.do("curl", "-fsSL", "--proto", "=https", "-o", script, PIHOLE_INSTALLER, timeout=120)
+            before = self.all_packages()
             self.m.do("bash", script, "--unattended", timeout=1800)
+            self.remember_new(before)
         self.say("Getting the blocklist")
         self.m.do("/opt/pihole/gravity.sh", "--addadlist", BLOCKLIST)
         self.m.do("pihole", "-g", timeout=900)
@@ -596,11 +609,13 @@ class Installer:
 
     # ── Undo ──────────────────────────────────────────────────────────────
 
-    def undo(self):
+    def undo(self, pihole=None):
+        """pihole: what to do with Pi-hole instead of putting its settings back. uninstall removes it."""
         m = self.m
         if not m.state:
             raise InstallError("Nothing to undo: pinest hasn't changed anything here.")
         try:
+            m.remember()      # it outlives the state
             self.say("== Home page and dashboard")
             for name in ("pinest-dashboard", "pinest-watchdog", "pinest-home"):
                 m.run("systemctl", "disable", "--now", name)
@@ -609,7 +624,7 @@ class Installer:
             if "caddy" in m.state.get("was_off", []):      # before Pi-hole, which may want port 80 back
                 m.run("systemctl", "disable", "--now", "caddy")
             self.say("== Pi-hole")
-            self.undo_pihole()
+            (pihole or self.undo_pihole)()
             self.say("== The rest")
             self.undo_the_rest()
         except CommandError as exc:

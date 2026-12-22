@@ -8,7 +8,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide, and this page. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
@@ -18,7 +18,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
 On the Pi: the release in `/opt/pinest`, settings in `/etc/pinest`, generated files in `/etc/pinest/generated`, and how everything was before
-in `/var/lib/pinest`, for undo.
+in `/var/lib/pinest`, for undo. `added.json` there lists what was installed, and stays after undo, for uninstall.
 
 ## part.toml
 
@@ -52,6 +52,8 @@ npm --prefix base/dashboard/web run dev
 
 - The house must never lose internet because of the Pi. Test DNS before switching to it, and switch back if the test fails.
 - `apply` can run any number of times. What it changes must show in `plan()`, so a second run has an empty plan, and must go back with `undo`.
+- `uninstall` removes only what `added.json` lists, and of that nothing that another package needs or that has settings of the owner's own.
+- Commands print through `show` and `fail` and ask through `asker()`, so they look the same everywhere and still work in a plain terminal.
 - Change files only through `Machine.manage`, which remembers what was there.
 - Pi-hole's own files and pages are never changed, so it can be updated at any time. Use its command and its API, and accept only the answers we know.
 - Change Pi-hole's settings only through `write_pihole`, which stops Pi-hole meanwhile. Otherwise a restart can hang for a minute.

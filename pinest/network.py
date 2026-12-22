@@ -66,7 +66,7 @@ def second_dns(settings, dns):
 def router_steps(settings, mac, second):
     kind = Card(settings.interface, settings.ip).kind
     return f"""\
-Two changes in your router. Open http://{settings.router} and sign in.
+Your router. It needs two changes. Open http://{settings.router} and sign in.
 
 1. Always give the Pi the same address
    Often under DHCP, called address reservation, static lease or fixed address.

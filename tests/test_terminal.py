@@ -70,6 +70,16 @@ class QuestionsTest(unittest.TestCase):
         self.assertIn("don't match", self.terminal.text)
         self.assertNotIn("correct", self.terminal.text)
 
+    def test_taking_things_away_needs_more_than_enter(self):
+        groups = [("Removes", "Pi-hole"), ("Stays", "the rest")]
+        for keys, answer in (([], False), (["up", "up"], True), (["up", "enter", "up"], True), (["up", "enter"], False)):
+            self.assertIs(self.ask(*keys).agree("Sure?", groups, "Uninstall", ["Remove it"]), answer, keys)
+
+    def test_secret(self):
+        self.assertEqual(self.ask("app pass").secret("App password", label="App password"), "app pass")
+        self.assertNotIn("app pass", self.terminal.text)
+        self.assertEqual(self.ask().secret("App password"), "")
+
     def test_the_end_of_the_input_stops(self):
         with self.assertRaises(setup.Stopped):
             self.ask("end").yes("Sure?")

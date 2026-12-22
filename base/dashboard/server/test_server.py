@@ -537,31 +537,39 @@ class PasswordsTest(unittest.TestCase):
             self.password = body["config"]["webserver"]["api"]["password"]
         return {}
 
-    def choose(self, *answers):
-        with mock.patch.object(passwords.getpass, "getpass", return_value="correct horse"), \
-                mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
-            passwords.set_admin()
+    def choose(self, pihole_too):
+        with mock.patch.object(passwords.sys, "stdin", mock.Mock(**{"buffer.read.return_value": b"correct horse"})), \
+                mock.patch("builtins.print"):
+            self.result = passwords.set_admin(pihole_too)
         self.assertTrue(auth.verify_password("correct horse", self.saved["password"].split()[0]))
 
     def test_same_password_for_both(self):
-        self.choose("")
+        self.choose(True)
         self.assertEqual(self.password, "correct horse")
         self.assertNotIn("correct horse", str(self.commands), "other users can see commands")
 
+    def test_the_app_password(self):
+        for answer, code in ((True, 0), (False, 2), (None, 3)):
+            self.saved.pop("pihole-password", None)
+            with mock.patch.object(passwords.sys, "stdin", mock.Mock(**{"buffer.read.return_value": b"app"})), \
+                    mock.patch.object(passwords, "pihole_accepts", return_value=answer):
+                self.assertEqual(passwords.set_app_password(), code)
+            self.assertEqual(self.saved.get("pihole-password"), None if code == 2 else "app")
+
     def test_only_the_dashboard(self):
-        self.choose("n")
+        self.choose(False)
         self.assertEqual((self.password, self.commands), ("old", []))
 
-    def test_a_random_one_is_replaced_without_asking(self):
+    def test_a_random_one_is_replaced(self):
         self.first.write_text("random")
-        self.choose()
+        self.choose(True)
         self.assertEqual(self.password, "correct horse")
         self.assertFalse(self.first.exists(), "the random one doesn't work any more")
 
     def test_the_first_one_from_setup(self):
         def send(text, pihole_too):
             with mock.patch.object(passwords.sys, "stdin", mock.Mock(buffer=io.BytesIO(text.encode()))):
-                return passwords.set_first(pihole_too)
+                return passwords.set_admin(pihole_too)
         self.assertEqual(send("short", True), 1)
         self.assertEqual(self.saved, {})
         self.assertEqual((send("correct horse", False), self.password), (0, "old"))
@@ -576,7 +584,7 @@ class PasswordsTest(unittest.TestCase):
     def test_pihole_keeps_its_old_password_when_it_fails(self):
         self.refuses = True
         self.first.write_text("random")
-        self.choose()
+        self.choose(True)
         self.assertEqual(self.password, "old")
         self.assertTrue(self.first.exists())
 

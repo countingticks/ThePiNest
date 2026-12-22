@@ -8,7 +8,7 @@ from pinest import network, setup
 from pinest.dns import Answer
 from pinest.doctor import NOTE, PROBLEM, Doctor, report
 from pinest.generate import PASSWORDS
-from pinest.settings import Link, parse, render
+from pinest.settings import BLOCKLISTS, STRONGER, Link, parse, render
 from tests import test_install
 from tests.test_install import HOME
 
@@ -72,7 +72,7 @@ class SetupTest(test_install.PiTest):
         self.assertEqual(self.pi.snapshot(), before)
 
     def test_without_the_dashboard_it_is_for_pihole(self):
-        self.run_setup("", "", "", "n")
+        self.run_setup("", "", "", "", "n")
         self.assertIn("password for Pi-hole.", self.said)
         self.assertEqual(self.password, ("correct horse", True))
 
@@ -88,17 +88,43 @@ class SetupTest(test_install.PiTest):
 
     def test_own_answers_and_mistakes(self):
         self.run_setup("maybe", "n", "", "10.20.30.400", "10.20.30.40", "10.20.30.40", "10.20.30.1",
-                       "not a name", "nest.example.com", "7", "3", "n", "y")
+                       "not a name", "nest.example.com", "7", "3", "", "n", "y")
         self.assertEqual(self.saved(), replace(HOME, providers=("quad9",), dashboard=False, disable_unused=False))
         for hint in ("Type y or n", "That's the address of the Pi", "Type a number from 1 to 3"):
             self.assertIn(hint, self.said)
 
     def test_saying_no_changes_nothing(self):
         before = self.pi.snapshot()
-        for answers in (["", "", "", "", "", "n"], [EOFError]):
+        for answers in (["", "", "", "", "", "", "n"], [EOFError]):
             with self.assertRaisesRegex(setup.Stopped, "Nothing was changed"):
                 self.run_setup(*answers)
             self.assertEqual(self.pi.snapshot(), before)
+
+    def test_blocklists(self):
+        mine, broken = "https://example.com/mine.txt", "https://example.com/broken.txt"
+        self.http = lambda url, host=None: None if url == broken else 200
+        self.run_setup("", "", "", "2")
+        self.assertEqual(self.saved().blocklists, (*BLOCKLISTS, STRONGER))
+        self.assertEqual(self.pi.lists(), sorted((*BLOCKLISTS, STRONGER)))
+        self.run_setup()
+        self.assertEqual(self.saved().blocklists, (*BLOCKLISTS, STRONGER), "Enter keeps them")
+        self.run_setup("", "", "", "1")
+        self.assertEqual(self.pi.lists(), list(BLOCKLISTS))
+        self.run_setup("", "", "", "3", "my list", "https://github.com/a/b/blob/main/list.txt", mine, "y", broken, "n", "n")
+        self.assertIn("press Raw", self.said)
+        self.assertEqual(self.saved().blocklists, (*BLOCKLISTS, mine))
+        self.run_setup()
+        self.assertIn("The 2 in your settings file", self.said)
+        self.assertEqual(self.saved().blocklists, (*BLOCKLISTS, mine))
+        self.run_setup("", "", "", "4", broken, "y")
+        self.assertEqual(self.saved().blocklists, (*BLOCKLISTS, mine, broken))
+
+    def test_own_pihole_keeps_its_lists(self):
+        self.existing_pihole()
+        self.pi.lists("INSERT INTO adlist (address, number) VALUES ('https://example.com/theirs', 5)")
+        self.run_setup()
+        self.assertIn("The ones Pi-hole has now", self.said)
+        self.assertEqual(self.pi.lists(), ["https://example.com/theirs"])
 
     def test_blocked_encryption(self):
         self.blocked_ports = {853}

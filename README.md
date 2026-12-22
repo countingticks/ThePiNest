@@ -37,7 +37,8 @@ One settings file, [`pinest.toml`](pinest/pinest.example.toml), decides everythi
 | `sudo pinest uninstall` | Removes ThePiNest and what it installed. What was there before stays |
 | `sudo pinest password admin` | Sets a new password for the dashboard and Pi-hole |
 
-**Your own blocklists** go in `/etc/pinest/pinest.toml`, under `[dns]`. Then run `sudo pinest apply`:
+**Blocklists:** `sudo pinest setup` offers a standard and a stronger choice, and takes the addresses of your own lists. They're saved in
+`/etc/pinest/pinest.toml`, under `[dns]`. After changing them there, run `sudo pinest apply`:
 
 ```toml
 blocklists = [

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 PROVIDERS = ("cloudflare", "quad9")
 BLOCKLISTS = ("https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",)      # what a new Pi-hole gets
+STRONGER = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt"               # the other one setup offers
 HOME_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 
@@ -82,12 +83,22 @@ def _providers(value):
     return tuple(p for p in PROVIDERS if p in value)
 
 
+def _blocklist(value):
+    if not _web_address(value):
+        raise ValueError("must be a web address that starts with http:// or https://")
+    if re.match(r"https?://github\.com/[^/]+/[^/]+/blob/", value):
+        raise ValueError("leads to GitHub's page about the list. Open it, press Raw, and use that address")
+    return value
+
+
 def _blocklists(value):
     if not isinstance(value, list):
         raise ValueError('must be a list of web addresses, such as ["https://example.com/list.txt"], or [] for none')
     for address in value:
-        if not _web_address(address):
-            raise ValueError(f"{json.dumps(address, ensure_ascii=False)} must be a web address in quotes that starts with http:// or https://")
+        try:
+            _blocklist(address)
+        except ValueError as exc:
+            raise ValueError(f"{json.dumps(address, ensure_ascii=False)} {exc}") from None
     return tuple(dict.fromkeys(value))
 
 
@@ -152,6 +163,8 @@ def _web_address(url):
 
 def check_value(key, value):
     """One answer, checked like the settings file. ValueError says what's wrong with it."""
+    if key == "blocklist":
+        return _blocklist(value)
     return next(keys[key] for keys in SECTIONS.values() if key in keys)(value)
 
 

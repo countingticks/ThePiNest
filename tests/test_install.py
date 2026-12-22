@@ -227,7 +227,7 @@ class PiTest(unittest.TestCase):
     def installer(self, settings=HOME):
         self.pi._state = None      # as in a new run
         made = Installer(self.pi, settings, root=self.root, say=lambda *_: None)
-        made.dns, made.http, made.sleep = self.dns, lambda url, host=None: 200, lambda _: None
+        made.dns, made.http, made.sleep = self.dns, getattr(self, "http", lambda url, host=None: 200), lambda _: None
         made.pihole_api = self.pi.pihole_api
         return made
 

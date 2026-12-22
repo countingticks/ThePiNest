@@ -90,6 +90,7 @@ class QuestionsTest(unittest.TestCase):
         q.step()
         q.text("Name", "home.internal", "domain", label="Name", help="A long explanation of what it is for. " * 4)
         q.pick("A long question with many words in it? " * 3, ["One", "Two"], label="Pick")
+        setup.ask_blocklists(q, ("https://example.com/1", "https://example.com/2"), False, None)
         for line in self.terminal.text.split("\n"):
             self.assertLessEqual(len(line), 65, line)
 
@@ -102,8 +103,8 @@ class SetupTest(test_install.PiTest):
         return setup.run(self.pi, self.installer, lambda path: parse(self.pi.read(path)), terminal.ColourfulQuestions(self.terminal),
                          self.dns, lambda *chosen: self.passwords.append(chosen))
 
-    # Address, name, lookups, dashboard and Bluetooth, then the password twice.
-    ENTERS = ("enter",) * 5 + ("correct horse", "enter", "correct horse", "enter")
+    # Address, name, lookups, blocklists, dashboard and Bluetooth, then the password twice.
+    ENTERS = ("enter",) * 6 + ("correct horse", "enter", "correct horse", "enter")
 
     def test_a_whole_setup(self):
         installer = self.run_setup(*self.ENTERS)

@@ -6,7 +6,7 @@ from getpass import getpass
 from . import network
 from .generate import PASSWORDS, PROVIDERS
 from .install import PIHOLE_PASSWORD
-from .settings import Settings, SettingsError, check_value, render
+from .settings import BLOCKLISTS, STRONGER, Settings, SettingsError, check_value, render
 
 SETTINGS = "/etc/pinest/pinest.toml"
 MIN_LENGTH, MAX_LENGTH = 10, 200      # of a password, as in base/dashboard/server/auth.py
@@ -124,11 +124,11 @@ class Questions:
             raise Stopped("There's nobody to answer the questions. Nothing was changed.") from None
 
 
-def ask_settings(q, machine, dns, before, logs_in_by_itself):
-    """The new Settings. before is what the settings file says now, or None the first time."""
+def ask_settings(q, machine, dns, before, logs_in_by_itself, own_pihole=False, http=None):
+    """The new Settings. before is what the settings file says now, or None the first time. own_pihole: it was here before pinest."""
     found = network.cards(machine)
     card = found[0] if found else None
-    q.start(5 + (len(found) > 1) + logs_in_by_itself + (machine.read(f"{PASSWORDS}/password") is None))
+    q.start(6 + (len(found) > 1) + logs_in_by_itself + (machine.read(f"{PASSWORDS}/password") is None))
     q.step()
     if len(found) > 1:
         names = [f"{c.name} ({c.kind}): {c.ip}" for c in found]
@@ -159,6 +159,9 @@ def ask_settings(q, machine, dns, before, logs_in_by_itself):
     settings = replace(settings, encrypted=encrypted(q, dns, settings))
 
     q.step()
+    settings = replace(settings, blocklists=ask_blocklists(q, settings.blocklists, own_pihole, http))
+
+    q.step()
     settings = replace(settings, dashboard=q.yes(
         "Install the dashboard? It shows how the Pi is doing, and restarts things with a password", settings.dashboard,
         label="Dashboard", answers=("Install it", "Leave it out")))
@@ -172,6 +175,28 @@ def ask_settings(q, machine, dns, before, logs_in_by_itself):
                       label="Login", answers=("Ask for a password", "By itself, as now"))
         settings = replace(settings, desktop_login="ask" if login else "keep")
     return settings
+
+
+def ask_blocklists(q, now, own_pihole, http):
+    stronger = (*BLOCKLISTS, STRONGER)
+    # The default leaves someone's own Pi-hole as it is.
+    options = {"The ones Pi-hole has now" if own_pihole else "Standard (recommended)": BLOCKLISTS,
+               "Stronger: blocks more, but may break a page": stronger}
+    if now not in options.values():
+        options = {f"The {len(now)} in your settings file" if len(now) != 1 else "The one in your settings file": now, **options}
+    lists = list(options.values())
+    chosen = q.pick("What should be blocked?", [*options, "Add lists of my own"], lists.index(now), label="Blocklists")
+    if chosen < len(lists):
+        return lists[chosen]
+    # On top of what's there, or of the standard one.
+    lists, more = list(now), True
+    while more:
+        address = q.text("Address of the list", "", "blocklist", label="My list")
+        works = q.busy("Trying it...", lambda: http(address) == 200)
+        if works or q.yes("There's no list at that address right now. Use it anyway?", False, label="My list", answers=("Use it anyway", None)):
+            lists += [address] if address not in lists else []
+        more = q.yes("Add another one?", False, label="My list", answers=(None, None))
+    return tuple(lists)
 
 
 def encrypted(q, dns, settings):
@@ -221,8 +246,9 @@ def run(machine, installer_for, load, q, dns, set_password):
         raise Stopped(f"The settings file {SETTINGS} has a mistake. Correct it, or move it away, and run this again:\n"
                       + "\n".join(f"  - {p}" for p in exc.problems)) from None
     # Any settings do for this question: it only looks at the Pi.
-    by_itself = installer_for(before or Settings("192.168.1.2", "eth0", "192.168.1.1")).logs_in_by_itself()
-    settings = ask_settings(q, machine, dns, before, by_itself)
+    pi = installer_for(before or Settings("192.168.1.2", "eth0", "192.168.1.1"))
+    own_pihole = pi.pihole_installed() and not machine.added()["pihole"]
+    settings = ask_settings(q, machine, dns, before, pi.logs_in_by_itself(), own_pihole, pi.http)
     installer = installer_for(settings)
 
     problems = installer.problems()

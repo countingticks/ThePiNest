@@ -229,7 +229,7 @@ class ColourfulQuestions(Questions):
         with self.terminal.quiet():
             while True:
                 shown = default if value is None else value
-                self._show(label, question, help, [self._field(shown, value is not None or not default)], problem, "Enter to confirm, or type another one")
+                self._show(label, question, help, [self._field(shown, value is not None or not default, room=min(self.terminal.size()[0] - 8, 34 if default else 70))], problem, "Enter to confirm, or type another one" if default else "Type or paste it, then press Enter")
                 pressed = self._key()
                 if pressed == "enter":
                     try:
@@ -415,8 +415,7 @@ class ColourfulQuestions(Questions):
     def _answered(self, label, text):
         self.terminal.keep([f"  {style('✔', GREEN, bold=True)} {style(f'{label:<13}', MUTED)}{style(text, bold=True)}"] if label and text else [])
 
-    def _field(self, value, typed, active=True):
-        room = 34
+    def _field(self, value, typed, active=True, room=34):
         value = value[-room:]
         cursor = style(" ", on=self.accent) if active else style(" ", on=237)
         return "  " + style(f" {value}", LIGHT if typed else 250, 237) + cursor + style(" " * (room - len(value)), on=237)

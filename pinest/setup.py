@@ -1,12 +1,15 @@
 """pinest setup: finds what it can, asks the rest, shows what will change, and only then starts."""
 
 from dataclasses import replace
+from getpass import getpass
 
 from . import network
-from .generate import PROVIDERS
+from .generate import PASSWORDS, PROVIDERS
+from .install import PIHOLE_PASSWORD
 from .settings import Settings, SettingsError, check_value, render
 
 SETTINGS = "/etc/pinest/pinest.toml"
+MIN_LENGTH, MAX_LENGTH = 10, 200      # of a password, as in base/dashboard/server/auth.py
 CHOICES = (("cloudflare", "quad9"), ("cloudflare",), ("quad9",))
 
 
@@ -15,8 +18,8 @@ class Stopped(Exception):
 
 
 class Questions:
-    def __init__(self, ask=input, say=print):
-        self._ask, self.say = ask, say
+    def __init__(self, ask=input, say=print, ask_hidden=getpass):
+        self._ask, self.say, self._ask_hidden = ask, say, ask_hidden
 
     def text(self, question, default, key):
         while True:
@@ -43,9 +46,21 @@ class Questions:
                 return int(answer) - 1
             self.say(f"  Type a number from 1 to {len(options)}.")
 
-    def _read(self, prompt):
+    def new_password(self):
+        while True:
+            password = self._read("New password: ", self._ask_hidden)
+            if not MIN_LENGTH <= len(password) <= MAX_LENGTH:
+                self.say(f"  Use at least {MIN_LENGTH} characters." if len(password) < MIN_LENGTH else "  That's too long.")
+            elif any("\ud800" <= letter <= "\udfff" for letter in password):      # half a character, from a terminal in another encoding
+                self.say("  One of these characters can't be used here. Try another one.")
+            elif self._read("Again: ", self._ask_hidden) != password:
+                self.say("  They don't match. Try again.")
+            else:
+                return password
+
+    def _read(self, prompt, ask=None):
         try:
-            return self._ask(prompt).strip()
+            return ask(prompt) if ask else self._ask(prompt).strip()
         except EOFError:
             raise Stopped("There's nobody to answer the questions. Nothing was changed.") from None
 
@@ -103,6 +118,23 @@ def encrypted(q, dns, settings):
     raise Stopped("Stopped. Nothing was changed.")
 
 
+def ask_password(q, machine, settings, installer):
+    """(password, whether Pi-hole's page gets it too), or (None, False) when there's nothing to choose. It's asked before
+    the installation, so nobody ends up with a Pi-hole whose password they've never seen."""
+    if machine.read(f"{PASSWORDS}/password") is not None:
+        return None, False
+    # A Pi-hole that was here before pinest has a password its owner knows.
+    own = (installer.pihole_installed() and machine.read(PIHOLE_PASSWORD) is None
+           and not machine.state.get("pihole", {}).get("installed"))
+    if own and not settings.dashboard:
+        return None, False
+    pages = "the dashboard" if own else "the dashboard and Pi-hole" if settings.dashboard else "Pi-hole"
+    q.say(f"\nChoose a password for {pages}. Nothing shows while you type.")
+    q.say("It crosses your home network unencrypted, so don't use it anywhere else.")
+    password = q.new_password()
+    return password, not own or q.yes("Pi-hole was already here with its own password. Replace that with this one?", False)
+
+
 def summary(steps):
     """The plan in a few lines: the many small files as one."""
     files = [s for s in steps if s.startswith(("Create /", "Change /"))]
@@ -112,8 +144,8 @@ def summary(steps):
     return lines
 
 
-def run(machine, installer_for, load, q, dns):
-    """Asks, shows, and applies. Returns the installer that did it."""
+def run(machine, installer_for, load, q, dns, set_password):
+    """Asks, shows, and applies. Returns the installer that did it. set_password(password, pihole_too) saves the new one."""
     try:
         before = load(SETTINGS) if machine.read(SETTINGS) is not None else None
     except SettingsError as exc:
@@ -127,7 +159,10 @@ def run(machine, installer_for, load, q, dns):
     problems = installer.problems()
     if problems:
         raise Stopped("\nThis has to be solved first:\n" + "\n".join(f"  - {p}" for p in problems) + "\nNothing was changed.")
+    password, pihole_too = ask_password(q, machine, settings, installer)
     steps = summary(installer.plan())
+    if password:
+        steps.append("Set your password")
     if steps:
         q.say("\nThis is what will change on the Pi:")
         for step in steps:
@@ -137,6 +172,8 @@ def run(machine, installer_for, load, q, dns):
             raise Stopped("Stopped. Nothing was changed.")
     save(machine, settings, before)
     installer.apply()
+    if password:
+        set_password(password, pihole_too)
     return installer
 
 

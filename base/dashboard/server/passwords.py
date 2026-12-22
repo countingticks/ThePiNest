@@ -51,16 +51,25 @@ def set_admin():
             print("They don't match. Try again.")
         else:
             break
-    too = input("Use it for Pi-hole's page too? [Y/n]: ").strip().lower() not in ("n", "no")
+    # Nobody knows a random one, so then there's nothing to ask.
+    too = FIRST_PIHOLE_PASSWORD.exists() or input("Use it for Pi-hole's page too? [Y/n]: ").strip().lower() not in ("n", "no")
     save("password", auth.hash_password(password))
     print("Saved for the dashboard. Anyone signed in is signed out.")
     if not too:
         return
     if set_pihole_page(password):
-        FIRST_PIHOLE_PASSWORD.unlink(missing_ok=True)
         print("Saved for Pi-hole's page.")
     else:
         print("Pi-hole's page keeps its old password, because Pi-hole didn't take this one. To try again, run this again.")
+
+
+def set_first(pihole_too):
+    """Used by pinest setup, which asked for the password and sends it here."""
+    password = sys.stdin.buffer.read().decode()
+    if not auth.MIN_LENGTH <= len(password) <= auth.MAX_LENGTH:
+        return 1
+    save("password", auth.hash_password(password))
+    return 0 if not pihole_too or set_pihole_page(password) else 1
 
 
 # ── Pi-hole ───────────────────────────────────────────────────────────────
@@ -115,7 +124,9 @@ def set_pihole_page(password):
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass
     finally:
-        if not done:
+        if done:
+            FIRST_PIHOLE_PASSWORD.unlink(missing_ok=True)
+        else:
             try:
                 pihole_setting(PIHOLE_HASH, before)
             except (OSError, subprocess.SubprocessError):
@@ -153,6 +164,8 @@ def set_pihole():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] in (["first"], ["first", "pihole"]):
+        sys.exit(set_first("pihole" in sys.argv))
     what = {"admin": set_admin, "pihole": set_pihole}.get(sys.argv[1] if len(sys.argv) == 2 else "")
     if not what:
         sys.exit(__doc__)

@@ -1,6 +1,7 @@
 """Run: python -m unittest -v   (works on any computer, uses the sample data)"""
 
 import http.client
+import io
 import json
 import socket
 import tempfile
@@ -457,7 +458,6 @@ class PasswordsTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.first = Path(folder.name) / "pihole-password"
-        self.first.write_text("random")
         self.password, self.commands, self.refuses, self.saved = "old", [], False, {}
         self.slow = 2      # sign-ins before Pi-hole notices a password that was just set
         for name, value in (("FIRST_PIHOLE_PASSWORD", self.first), ("pihole", self.api), ("pihole_setting", self.setting),
@@ -486,26 +486,43 @@ class PasswordsTest(unittest.TestCase):
             self.password = body["config"]["webserver"]["api"]["password"]
         return {}
 
-    def choose(self, answer):
+    def choose(self, *answers):
         with mock.patch.object(passwords.getpass, "getpass", return_value="correct horse"), \
-                mock.patch("builtins.input", return_value=answer), mock.patch("builtins.print"):
+                mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
             passwords.set_admin()
         self.assertTrue(auth.verify_password("correct horse", self.saved["password"]))
 
     def test_same_password_for_both(self):
         self.choose("")
         self.assertEqual(self.password, "correct horse")
-        self.assertFalse(self.first.exists(), "the random one doesn't work any more")
         self.assertNotIn("correct horse", str(self.commands), "other users can see commands")
 
     def test_only_the_dashboard(self):
         self.choose("n")
         self.assertEqual((self.password, self.commands), ("old", []))
-        self.assertTrue(self.first.exists())
+
+    def test_a_random_one_is_replaced_without_asking(self):
+        self.first.write_text("random")
+        self.choose()
+        self.assertEqual(self.password, "correct horse")
+        self.assertFalse(self.first.exists(), "the random one doesn't work any more")
+
+    def test_the_first_one_from_setup(self):
+        def send(text, pihole_too):
+            with mock.patch.object(passwords.sys, "stdin", mock.Mock(buffer=io.BytesIO(text.encode()))):
+                return passwords.set_first(pihole_too)
+        self.assertEqual(send("short", True), 1)
+        self.assertEqual(self.saved, {})
+        self.assertEqual((send("correct horse", False), self.password), (0, "old"))
+        self.assertTrue(auth.verify_password("correct horse", self.saved["password"]))
+        self.assertEqual((send("battery staplé", True), self.password), (0, "battery staplé"))
+        self.refuses = True
+        self.assertEqual((send("correct horse", True), self.password), (1, "battery staplé"))
 
     def test_pihole_keeps_its_old_password_when_it_fails(self):
         self.refuses = True
-        self.choose("y")
+        self.first.write_text("random")
+        self.choose()
         self.assertEqual(self.password, "old")
         self.assertTrue(self.first.exists())
 

@@ -58,6 +58,7 @@ npm --prefix base/dashboard/web run dev
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.
 - Servers listen on localhost and never run as root. Caddy is what the network sees.
+- Nobody should end up with a password they've never seen: `setup` asks for it before installing. A page can't, because anyone on the network could be first.
 - No passwords, tokens or personal details in the repository. Passwords go in files on the Pi that only root and their service can read.
 - Lookups through `127.0.0.1` skip ad blocking. To test blocking, ask the Pi's network address.
 - Pages: plain rows instead of card grids, colour only when it means something, no emojis, fonts bundled and never loaded from the web.

@@ -75,27 +75,46 @@ def need_root():
 
 def run_setup(any_machine):
     machine = Machine()
+    notes = []
+
+    def set_password(chosen, pihole_too):
+        if first_password(chosen, pihole_too):
+            notes.append("Your password couldn't be saved everywhere. To set it again: sudo pinest password admin")
+        elif not pihole_too:
+            notes.append("Pi-hole's page keeps its own password.")
     try:
-        installer = setup.run(machine, lambda s: Installer(machine, s, any_machine=any_machine), load, setup.Questions(), dns)
+        installer = setup.run(machine, lambda s: Installer(machine, s, any_machine=any_machine), load, setup.Questions(), dns,
+                              set_password)
     except KeyboardInterrupt:
-        print("\nStopped. If it had already started changing things, go on with: sudo pinest apply")
+        print("\nStopped. If it had already started changing things, go on with: sudo pinest setup")
         return 1
     except InstallError as exc:
-        print(f"\n{exc}\n\nWhen that's solved, go on with: sudo pinest apply")
+        print(f"\n{exc}\n\nWhen that's solved, go on with: sudo pinest setup")
         return 1
     settings = installer.settings
-    if settings.dashboard and not Path(PASSWORDS, "password").exists():
-        print()
-        if password("admin"):
-            print("The dashboard has no password yet. To choose one later: sudo pinest password admin")
     print("\nThe Pi is ready. Now the router.\n")
     router(machine, settings)
-    print(f"Your pages will be at http://{settings.domain}")
-    if Path(PIHOLE_PASSWORD).exists():
-        print(f"To see Pi-hole's password: sudo cat {PIHOLE_PASSWORD}")
+    print(pages(settings, "After that, your pages are at:"))
+    for line in notes:
+        print(line)
     if installer.restart_needed:
         print("Restart the Pi once, for the settings that need it: sudo reboot")
     return 0
+
+
+def pages(settings, title):
+    """Where everything is, and how to sign in."""
+    lines = [title, f"  Home page   http://{settings.domain}"]
+    if settings.dashboard:
+        lines.append(f"  Dashboard   http://dashboard.{settings.domain}")
+    lines.append(f"  Pi-hole     http://pihole.{settings.domain}")
+    if Path(PIHOLE_PASSWORD).exists():
+        lines.append(f"Pi-hole has a random password: sudo cat {PIHOLE_PASSWORD}")
+    if Path(PASSWORDS, "password").exists():
+        lines.append("Sign in with the password you chose. Forgot it? sudo pinest password admin")
+    elif settings.dashboard or Path(PIHOLE_PASSWORD).exists():
+        lines.append("To choose your own password: sudo pinest password admin")
+    return "\n".join(lines)
 
 
 def router(machine, settings):
@@ -127,11 +146,7 @@ def check(installer):
 
 def apply(installer):
     installer.apply()
-    print(f"\nDone. Once your devices use the Pi for DNS, open http://{installer.settings.domain}")
-    if Path(PIHOLE_PASSWORD).exists():
-        print(f"To see Pi-hole's password: sudo cat {PIHOLE_PASSWORD}")
-    if installer.settings.dashboard and not Path(PASSWORDS, "password").exists():
-        print("To choose one password for the dashboard and Pi-hole: sudo pinest password admin")
+    print(pages(installer.settings, "\nDone. Once your devices use the Pi for DNS, your pages are at:"))
     if installer.restart_needed:
         print("To finish, restart the Pi: sudo reboot")
     return 0
@@ -153,9 +168,18 @@ def undo(installer, sure):
 
 
 def password(which):
+    return run_passwords([which])
+
+
+def first_password(chosen, pihole_too):
+    """Through its input, because everyone on the Pi can see the words of a command."""
+    return run_passwords(["first", *(["pihole"] if pihole_too else [])], input=chosen.encode())
+
+
+def run_passwords(args, **more):
     env = {**os.environ, "DASHBOARD_CONFIG": PASSWORDS, "DASHBOARD_GROUP": USER}
     env.pop("PYTHONSAFEPATH", None)      # the program needs the files next to it
-    return subprocess.run([sys.executable, str(ROOT / "base/dashboard/server/passwords.py"), which], env=env).returncode
+    return subprocess.run([sys.executable, str(ROOT / "base/dashboard/server/passwords.py"), *args], env=env, **more).returncode
 
 
 def write_files(settings, folder):

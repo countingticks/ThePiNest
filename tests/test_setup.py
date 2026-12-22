@@ -19,9 +19,20 @@ class SetupTest(test_install.PiTest):
         self.blocked_ports = set()
         self.dns.reachable = lambda address, port, timeout=3: port not in self.blocked_ports
 
-    def run_setup(self, *answers):
-        """Answers the questions in order, then with Enter. Returns what was said."""
-        said, left = [], list(answers)
+    def run_setup(self, *answers, typed=("correct horse", "correct horse")):
+        """Answers the questions in order, then with Enter. typed goes into the password fields."""
+        said, left, hidden = [], list(answers), list(typed)
+        self.password = None
+
+        def ask_hidden(prompt):
+            said.append(prompt)
+            if not hidden:
+                raise EOFError
+            return hidden.pop(0)
+
+        def set_password(password, pihole_too):
+            self.password = password, pihole_too
+            self.pi.write(f"{PASSWORDS}/password", "hash")
 
         def ask(prompt):
             said.append(prompt)
@@ -29,9 +40,9 @@ class SetupTest(test_install.PiTest):
                 raise EOFError
             return left.pop(0) if left else ""
 
-        questions = setup.Questions(ask, lambda text="": said.append(text))
+        questions = setup.Questions(ask, lambda text="": said.append(text), ask_hidden)
         try:
-            setup.run(self.pi, self.installer, lambda path: parse(self.pi.read(path)), questions, self.dns)
+            setup.run(self.pi, self.installer, lambda path: parse(self.pi.read(path)), questions, self.dns, set_password)
         finally:
             self.said = "\n".join(said)
         self.assertEqual(left, [])
@@ -45,6 +56,35 @@ class SetupTest(test_install.PiTest):
         self.assertIn("pihole-FTL", self.pi.running)
         self.assertIn("This Pi is 10.20.30.40 on eth0 (cable), and the router is 10.20.30.1", self.said)
         self.assertEqual(self.installer(self.saved()).plan(), [])
+        self.assertEqual(self.password, ("correct horse", True))
+        self.assertIn("password for the dashboard and Pi-hole.", self.said)
+        self.assertLess(self.said.index("New password"), self.said.index("Go on?"))
+        self.run_setup()
+        self.assertIsNone(self.password, "it's only asked once")
+        self.assertNotIn("New password", self.said)
+
+    def test_a_password_is_required(self):
+        before = self.pi.snapshot()
+        with self.assertRaisesRegex(setup.Stopped, "Nothing was changed"):
+            self.run_setup(typed=("", "bad \udce9 letter", "short", "x" * 201, "correct horse", "battery staple"))
+        for hint in ("Use at least 10", "too long", "can't be used", "don't match"):
+            self.assertIn(hint, self.said)
+        self.assertEqual(self.pi.snapshot(), before)
+
+    def test_without_the_dashboard_it_is_for_pihole(self):
+        self.run_setup("", "", "", "n")
+        self.assertIn("password for Pi-hole.", self.said)
+        self.assertEqual(self.password, ("correct horse", True))
+
+    def test_someones_own_pihole_keeps_its_password(self):
+        self.existing_pihole()
+        self.run_setup()
+        self.assertIn("password for the dashboard.", self.said)
+        self.assertEqual(self.password, ("correct horse", False))
+
+    def test_the_limits_are_the_same_as_the_dashboards(self):
+        code = (test_install.ROOT / "base/dashboard/server/auth.py").read_text(encoding="utf-8")
+        self.assertIn(f"MIN_LENGTH = {setup.MIN_LENGTH}\nMAX_LENGTH = {setup.MAX_LENGTH}\n", code)
 
     def test_own_answers_and_mistakes(self):
         self.run_setup("maybe", "n", "", "10.20.30.400", "10.20.30.40", "10.20.30.40", "10.20.30.1",

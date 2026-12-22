@@ -283,7 +283,7 @@ class Installer:
         if packages:
             steps.append(f"Install {', '.join(packages)}")
         if not self.pihole_installed():
-            steps.append("Install Pi-hole with its official installer, add a blocklist and set a password")
+            steps.append("Install Pi-hole with its official installer, and add a blocklist")
         else:
             for key, (now, new) in dict(look(self.pihole_changes)).items():
                 steps.append(f"Pi-hole's {key}: {json.dumps(now)} -> {json.dumps(new)}")

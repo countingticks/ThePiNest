@@ -23,6 +23,12 @@ class CommandTest(unittest.TestCase):
         done = subprocess.run([sys.executable, args[1]], env=env, capture_output=True, text=True)
         self.assertIn("sudo pinest password admin", done.stderr)
 
+    def test_the_first_password_is_not_in_the_command(self):
+        with mock.patch.object(command.subprocess, "run") as run:
+            command.first_password("correct horsé", True)
+        self.assertEqual(run.call_args.args[0][2:], ["first", "pihole"])
+        self.assertEqual(run.call_args.kwargs["input"], "correct horsé".encode())
+
     def test_check_does_not_announce_changes_it_only_cannot_see(self):
         def says(*steps):
             installer = mock.Mock(**{"problems.return_value": [], "plan.return_value": list(steps)})

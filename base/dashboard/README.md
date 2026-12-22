@@ -33,11 +33,12 @@ only restart the units in its list, and the Pi.
 
 ## The two passwords
 
-**Admin password**, for signing in to the dashboard, and to Pi-hole's page if you say yes to that. At least 10 characters. It crosses
-the home network unencrypted, so don't use it anywhere else.
+**Admin password**, for signing in to the dashboard, and to Pi-hole's page. `pinest setup` asks for it before it
+installs anything. A Pi-hole that was already there keeps its own password, unless you say otherwise. At least 10 characters. It crosses the
+home network unencrypted, so don't use it anywhere else.
 
 To change it, choose "Change password" in the dashboard while signed in. Pi-hole's page gets the new one too, if it had the same
-password. The first one is chosen on the Pi, and so is a new one if it's forgotten (this also signs everyone out):
+password. If it's forgotten, choose a new one on the Pi (this also signs everyone out):
 
 ```bash
 sudo pinest password admin

@@ -4,11 +4,11 @@
 # It has eight parts, which run at the same time in a Debian of their own: update (in a terminal), interrupted, first (from the published
 # 0.1.0, which can't go back by itself), button (in the dashboard), apps, page (the apps page) and hostile, which also need out/apps from tools/package_apps.py,
 # and every, which installs each app there and in out/made. To run one, add its name.
+# On GitHub each one has a machine of its own, see checks.yml. A new part has to be added there too. "make" instead of the download only makes the clean Debian.
 # CLEAN: where the clean Debian is kept for the next time. The test runs in a copy that's thrown away.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
-archive="$(realpath "$1")"
 clean="${CLEAN:-/var/tmp/pinest-debian}"
 
 if [ ! -d "$clean" ]; then
@@ -16,6 +16,8 @@ if [ ! -d "$clean" ]; then
     trixie "$clean.new" http://deb.debian.org/debian > /dev/null
   mv "$clean.new" "$clean"
 fi
+[ "$1" != make ] || exit 0
+archive="$(realpath "$1")"
 
 if [ -z "${2:-}" ]; then
   logs="$(mktemp -d)"; trap 'rm -rf "$logs"' EXIT

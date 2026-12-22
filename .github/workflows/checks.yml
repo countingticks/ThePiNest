@@ -2,7 +2,8 @@
 name: Checks
 on:
   push:
-    branches: ["**"]
+    branches: [main]
+    paths-ignore: ["apps/**"]      # "Publish apps" runs these same checks for those
   pull_request:
   workflow_call:
   workflow_dispatch:
@@ -13,6 +14,10 @@ permissions:
   contents: read
   actions: read      # to pass the download from one job to the next
 
+concurrency:      # a newer push makes the older one's checks useless
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'Checks' && github.event_name != 'schedule' }}
+
 jobs:
   tests:
     runs-on: ubuntu-24.04
@@ -22,15 +27,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"      # as in Debian 13
-      - run: python -m unittest discover tests -t .
-      - run: python -m unittest
-        working-directory: base/dashboard/server
-      - run: python -m unittest
-        working-directory: base/home/server
-      - run: python -m unittest
-        working-directory: base/apps/server
-      - name: The tests that apps bring along
-        run: for tests in apps/*/tests; do python -m unittest discover "$tests"; done
+      - name: All tests, at the same time
+        run: |
+          mkdir logs
+          run() { name="$1"; shift; ("$@" > "logs/$name" 2>&1 || touch logs/failed) & }
+          run pinest python -m unittest discover tests -t .
+          for part in home dashboard apps; do run "$part" env -C "base/$part/server" python -m unittest; done
+          for tests in apps/*/tests; do run "app-$(basename "$(dirname "$tests")")" python -m unittest discover "$tests"; done
+          wait
+          tail -n 200 logs/*
+          [ ! -e logs/failed ]
 
   download:
     runs-on: ubuntu-24.04
@@ -49,9 +55,9 @@ jobs:
       - name: Build the pages
         run: |
           for page in home dashboard apps; do
-            npm --prefix base/$page/web ci
-            npm --prefix base/$page/web run build
+            (npm --prefix base/$page/web ci && npm --prefix base/$page/web run build) & builds="${builds:-} $!"
           done
+          for build in $builds; do wait "$build"; done
       - run: tools/package.sh
       - name: Build and pack the apps, and the two that "pinest new" makes
         run: |
@@ -69,14 +75,64 @@ jobs:
             out/made
           if-no-files-found: error
 
-  install:
-    needs: download
-    runs-on: ubuntu-24.04-arm      # the same kind of processor as the Pi
-    timeout-minutes: 30
+  # The clean Debian that every part below starts from. A new one every week, and the rest of the week it's kept.
+  debian:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    outputs:
+      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "key=debian-arm64-$(date +%G-%V)-${{ hashFiles('tests/debian/run.sh') }}" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: debian.tar
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update      # it reads every manual again after each package
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends debootstrap debian-archive-keyring
+          sudo CLEAN=/var/tmp/pinest-debian tests/debian/run.sh make
+          sudo tar -C /var/tmp/pinest-debian --numeric-owner -cpf debian.tar .
+          sudo chown "$USER" debian.tar
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: debian.tar
+          key: ${{ steps.key.outputs.key }}
+
+  # Each part on a machine of its own, all at the same time.
+  install:
+    needs: [download, debian]
+    runs-on: ubuntu-24.04-arm      # the same kind of processor as the Pi
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [update, interrupted, first, button, apps, page, hostile, every]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: debian.tar
+          key: ${{ needs.debian.outputs.key }}
+          fail-on-cache-miss: true
       - run: gh run download ${{ github.run_id }} --name thepinest --dir out
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: sudo apt-get update -q && sudo apt-get install -y -q debootstrap debian-archive-keyring systemd-container
-      - run: sudo tests/debian/run.sh out/thepinest.tar.gz
+      - name: Unpack Debian, and get what starts it
+        run: |
+          sudo mkdir /var/tmp/pinest-debian
+          sudo tar -C /var/tmp/pinest-debian --numeric-owner -xpf debian.tar
+          sudo rm -f /var/lib/man-db/auto-update
+          get() { sudo apt-get install -y -q --no-install-recommends systemd-container; }
+          get || { sudo apt-get update -q && get; }
+      - run: sudo CLEAN=/var/tmp/pinest-debian tests/debian/run.sh out/thepinest.tar.gz ${{ matrix.part }}

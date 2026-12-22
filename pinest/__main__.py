@@ -7,23 +7,29 @@
   sudo pinest update             installs the newest release of ThePiNest. It never does that by itself
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
   sudo pinest uninstall          removes ThePiNest and everything it installed
+  pinest apps                    shows the apps you have, and the ones you can install
+  sudo pinest install APP        installs an app, or its newer version. APP is its name, or a folder with your own
+  sudo pinest address APP NEW    gives an app another web address
+  sudo pinest remove APP         removes an app. It asks whether what you saved in it goes too
+  pinest check FOLDER            says whether the app in a folder is right
   sudo pinest password admin     sets one password for the dashboard and Pi-hole's page
   sudo pinest password pihole    gives the dashboard Pi-hole's app password
   pinest generate SETTINGS FOLDER    writes the generated files into a folder, to look at
 """
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, apart, dns, network, setup, terminal
+from . import VERSION, apart, apps, dns, network, setup, store, terminal
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
 from .machine import Machine
 from .parts import ROOT, PartError, base_parts
-from .settings import Settings, SettingsError, load
+from .settings import APP_ID, Settings, SettingsError, check_value, load
 from .uninstall import Uninstaller
 from .update import REPO, Updater, finish, is_newer, newest
 
@@ -64,6 +70,16 @@ def main(args):
                 return need_root() or undo(installer(), "--yes" in args)
             case ["uninstall"] | ["uninstall", "--yes"]:
                 return need_root() or uninstall(any_machine, "--yes" in args)
+            case ["apps"]:
+                return list_apps(installer())
+            case ["install", what, *more] if options(more) is not None:
+                return need_root() or install_app(installer(), what, **options(more))
+            case ["address", name, address]:
+                return need_root() or change_address(installer(), name, address)
+            case ["remove", name] | ["remove", name, "--yes"]:
+                return need_root() or remove_app(installer(), name, "--yes" in args)
+            case ["check", folder]:
+                return check_app(folder)
             case ["password", ("admin" | "pihole") as which]:
                 return need_root() or password(which)
         print(terminal.paint_help(__doc__) if terminal.capable() else __doc__)
@@ -229,6 +245,156 @@ def update(any_machine):
     return 0
 
 
+def options(args):
+    """--address NAME and --yes, or None when it's something else."""
+    match args:
+        case []:
+            return {}
+        case ["--yes", *more] if (found := options(more)) is not None:
+            return found | {"sure": True}
+        case ["--address", address, *more] if (found := options(more)) is not None:
+            return found | {"address": address}
+
+
+def list_apps(installer):
+    try:
+        listed, problem = wait("Asking GitHub for the list of apps...", store.listed), ""
+    except apps.AppError as exc:
+        listed, problem = [], str(exc)
+    newest = {app["id"]: app["version"] for app in listed}
+    have, lines = {app.id for app, _ in installer.apps}, []
+    if installer.apps:
+        lines += ["Installed:"]
+        for app, address in installer.apps:
+            own = apps.origin(installer.m, app.id) == apps.OWN
+            lines.append(f"  - {app.name} {app.version}{', your own' if own else ''}: http://{address}.{installer.settings.domain}")
+            if not own and app.id in newest and is_newer(newest[app.id], app.version):
+                lines.append(f"    There's a newer one, {newest[app.id]}: sudo pinest install {app.id}")
+        lines.append("")
+    lines += [f"Note: {note}" for note in installer.app_notes]
+    others = [app for app in listed if app["id"] not in have]
+    if others:
+        lines += ["You can install:"]
+        for app in others:
+            lines += [f"  - {app['name']} {app['version']}, by {app['author']}. {app['description']}", f"    sudo pinest install {app['id']}"]
+    elif not problem:
+        lines.append("There are no other apps yet.")
+    show("\n".join([*lines, *([problem] if problem else [])]).strip("\n"))
+    return 0
+
+
+def changer(installer):
+    if not installer.m.state:
+        raise InstallError("Apps need the rest of ThePiNest first. Run: sudo pinest setup")
+    return apps.Changer(installer, SETTINGS, load, lambda machine, settings: Installer(machine, settings, any_machine=installer.any_machine))
+
+
+def install_app(installer, what, address=None, sure=False):
+    change, settings, machine = changer(installer), installer.settings, installer.m
+    own = "/" in what or what.startswith(".")
+    if own:
+        files, came_from, listed = apps.read_folder(what), apps.OWN, []
+        try:
+            listed = store.listed(timeout=5)
+        except apps.AppError:
+            pass      # it only helps to choose a free address
+    else:
+        listed, came_from = wait("Asking GitHub for the list of apps...", store.listed), apps.REPOSITORY
+        entry = next((app for app in listed if app["id"] == what), None)
+        if entry is None:
+            raise InstallError(f"There's no app called {what}. To see them: pinest apps\nFor your own, name its folder: sudo pinest install ./{what}")
+        files = wait(f"Downloading {entry['name']}...", lambda: store.download(entry))
+    app = apps.check_files(files)
+    before = apps.origin(machine, app.id)
+    if before and before != came_from:
+        raise InstallError(f"You already have {app.name} from {'your own folder' if before == apps.OWN else 'the repository'}. To change to this one, "
+                           f"first run: sudo pinest remove {app.id}. What you saved in it stays.")
+    if not memory_limits(machine):
+        raise InstallError("Apps need memory limits, and those start working after a restart of the Pi. Run: sudo reboot")
+    now = next((a.address for a in settings.apps if a.id == app.id), None)
+    address = choose_address(app, address or now or (app.address if sure else None), settings, listed)
+    installed = next((a for a, _ in installer.apps if a.id == app.id), None)
+    groups = [("Puts" if not installed else "Changes", f"{app.name} {app.version}" + (f", from {installed.version}" if installed else "")),
+              ("Address", f"http://{address}.{settings.domain}"),
+              ("From", "your own folder. Nobody checked it for you" if own else f"{app.author}, checked by ThePiNest"),
+              ("May", f"keep its own data, and use {app.memory} MB of memory"),
+              ("May not", "use the internet, reach other devices or programs, or see other files")]
+    show(f"\n{facts(groups)}\n")
+    if not sure and not asker().yes("Install it?", True, label="Install", answers=("Install", "Stop")):
+        raise setup.Stopped("Stopped. Nothing was changed.")
+    work(installer, apps.in_words(lambda: change.install(files, address, came_from)), "Installing", installer.STEPS)
+    show(f"\nDone. {app.name} is at http://{address}.{settings.domain} and on your home page.")
+    return 0
+
+
+def facts(groups):
+    size = max(len(name) for name, _ in groups)
+    return "\n".join(f"  {name:<{size}}  {text}" for name, text in groups)
+
+
+def memory_limits(machine):
+    return "memory" in (machine.read("/sys/fs/cgroup/cgroup.controllers") or "").split()
+
+
+def choose_address(app, address, settings, listed):
+    """address: the one that's wanted. Without it, it asks."""
+    while True:
+        chosen = address or asker().text(f"Its address, before .{settings.domain}", app.address, "app_address", label="Address")
+        try:
+            why = apps.free_address(check_value("app_address", chosen), app.id, settings, listed)
+        except ValueError as exc:
+            why = str(exc)
+        if not why:
+            return chosen
+        if address:
+            raise InstallError(f"Nothing was changed. The address {address} {why}.")
+        show(f"  {chosen} {why}.")
+
+
+def known_app(installer, name):
+    machine = installer.m
+    if not re.fullmatch(APP_ID, name) or not (any(a.id == name for a in installer.settings.apps)
+                                              or name in apps.folders(machine, apps.CODE) + apps.folders(machine, apps.DATA)):
+        raise InstallError(f"There's no app called {name} here. To see them: pinest apps")
+
+
+def change_address(installer, name, address):
+    change = changer(installer)
+    known_app(installer, name)
+    app = next((app for app, _ in installer.apps if app.id == name), None)
+    if app is None:
+        raise InstallError(f"{name} isn't installed. To install it: sudo pinest install {name}")
+    try:
+        listed = store.listed(timeout=5)
+    except apps.AppError:
+        listed = []
+    address = choose_address(app, address, installer.settings, listed)
+    work(installer, apps.in_words(lambda: change.change_address(name, address)), "Changing", installer.STEPS)
+    show(f"\nDone. {app.name} is at http://{address}.{installer.settings.domain} now.")
+    return 0
+
+
+def remove_app(installer, name, sure):
+    change = changer(installer)
+    known_app(installer, name)
+    called = next((app.name for app, _ in installer.apps if app.id == name), name)
+    saved = name in apps.folders(installer.m, apps.DATA)
+    data = saved and not sure and asker().yes(f"Delete what you saved in {called} too? That can't be undone", False, label="Data",
+                                              answers=("Delete it", "Keep it"))
+    groups = [("Removes", called), *([("Deletes" if data else "Stays", "what you saved in it")] if saved else [])]
+    if not sure and not asker().agree(f"Removes {called} from the Pi", groups, "Remove"):
+        raise setup.Stopped("Stopped. Nothing was changed.")
+    work(installer, apps.in_words(lambda: change.remove(name, data)), "Removing", installer.STEPS)
+    show(f"\nDone. {called} is gone." + (f" What you saved in it is still there, for when you install it again: {apps.DATA}/{name}" if saved and not data else ""))
+    return 0
+
+
+def check_app(folder):
+    app = apps.check_files(apps.read_folder(folder))
+    show(f"Done. {app.name} {app.version} is right. To try it on the Pi: sudo pinest install {folder if '/' in folder else './' + folder}")
+    return 0
+
+
 def undo(installer, sure):
     if terminal.capable():
         print()
@@ -268,8 +434,9 @@ def uninstall(any_machine, sure):
     programs = ["Pi-hole" if p == "pihole-meta" else p for p in reversed(named)]
     if along:
         programs.append(f"{len(along)} packages that came with them")
+    has_apps = apps.folders(machine, apps.CODE) or apps.folders(machine, apps.DATA)
     groups = [("Removes", ", ".join(["the home page", "the dashboard", *programs])),
-              ("Deletes", "the settings, the password and the dashboard's history" + (", and Pi-hole's lists and history" if pihole else "")),
+              ("Deletes", "the settings, the password and the dashboard's history" + (", and your apps with everything saved in them" if has_apps else "") + (", and Pi-hole's lists and history" if pihole else "")),
               ("Puts back", "the settings of the Pi that pinest changed"), ("Stays", ", ".join(stays))]
     if not sure and not q.agree("This can't be undone", groups, "Uninstall", [f"Remove {p}" for p in [*named, *along]]):
         raise setup.Stopped("Stopped. Nothing was changed.")

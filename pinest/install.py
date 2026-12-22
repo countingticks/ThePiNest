@@ -19,10 +19,10 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.parse import quote
 
-from . import VERSION
+from . import VERSION, apps
 from . import dns as dns_client
 from .generate import PASSWORDS, PROVIDERS, UPDATE_UNIT, USER, generate, host, pihole_settings
-from .machine import CommandError, failure
+from .machine import CommandError, InstallError, failure
 from .parts import ROOT, base_parts
 from .settings import BLOCKLISTS
 
@@ -57,10 +57,6 @@ NEEDS_SUDO = "Some of it can only be seen with sudo: sudo pinest apply --check"
 AGAIN = "Try the blocklist again that had nothing in it:"
 
 
-class InstallError(Exception):
-    pass
-
-
 def http_status(url, host=None, timeout=5):
     """The status code, or None when nothing answers."""
     try:
@@ -85,6 +81,10 @@ def pihole_api(method, path, body=None, sid=None):
         return None
 
 
+def apps_units(app):
+    return app.unit, f"pinest-door-{app.id}.socket", f"pinest-door-{app.id}.service"
+
+
 def digest_of(*texts):
     return hashlib.sha256("\0".join(texts).encode()).hexdigest()
 
@@ -93,10 +93,18 @@ class Installer:
     def __init__(self, machine, settings, root=ROOT, say=print, any_machine=False):
         self.m, self.settings, self.root, self.say = machine, settings, Path(root), say
         self.any_machine = any_machine      # for tests: allows something that isn't a Raspberry Pi
-        self.parts = base_parts(settings, root)
-        self.files = {**generate(settings, self.parts), **self.unit_files()}
+        self.read_parts()
         self.dns, self.http, self.pihole_api, self.sleep = dns_client, http_status, pihole_api, time.sleep
+        self.ask_app = apps.ask_door
+        self.silent_apps = []      # after apply: the ones that didn't start
+        self.changing_apps = False      # apps.py is in the middle of an installation, and takes care of it
         self.restart_needed = False
+
+    def read_parts(self):
+        # Mistakes in an app never stop the rest, so those are only notes.
+        self.apps, self.app_notes = apps.installed(self.m, self.settings)
+        self.parts = base_parts(self.settings, self.root) + [apps.as_part(app, address) for app, address in self.apps]
+        self.files = {**generate(self.settings, self.parts), **self.unit_files()}
 
     def unit_files(self):
         base = self.root / "base"
@@ -108,7 +116,10 @@ class Installer:
             sources[f"{SYSTEMD}/{UPDATE_UNIT}"] = base / f"dashboard/{UPDATE_UNIT}"
         if self.settings.encrypted:
             sources[f"{SYSTEMD}/unbound.service.d/pinest.conf"] = base / "unbound/restart.conf"
-        return {path: source.read_text(encoding="utf-8") for path, source in sources.items()}
+        files = {path: source.read_text(encoding="utf-8") for path, source in sources.items()}
+        for app, address in self.apps:
+            files |= apps.unit_files(app, address, self.settings.domain)
+        return files
 
     # ── Questions about the system ────────────────────────────────────────
 
@@ -297,6 +308,14 @@ class Installer:
         running = self.m.state.get("running", {})
         return [name for name, version in self.own_units().items() if running.get(name) != version or not self.active(name)]
 
+    def app_version(self, app):
+        return digest_of(apps.fingerprint(self.m, app), *(text for path, text in self.files.items() if Path(path).name in apps_units(app)))
+
+    def apps_to_start(self):
+        running = self.m.state.get("apps", {})
+        return [app for app, _ in self.apps if running.get(app.id) != self.app_version(app)
+                or not all(self.active(unit) for unit in (app.unit, f"pinest-door-{app.id}.socket"))]
+
     # ── Before anything changes ───────────────────────────────────────────
 
     def problems(self):
@@ -388,6 +407,7 @@ class Installer:
             steps.append(f"Add pinest's sites to {CADDYFILE}")
         steps += [f"Put back {path}" for path in look(self.stale_files)]
         steps += [f"Start or restart {name}" for name in look(self.units_to_start)]
+        steps += [f"Start or restart the app {app.name}" for app in look(self.apps_to_start)]
         steps += [f"Turn off {unit}" for unit in self.units_to_turn_off()]
         steps += [f"Turn on {unit}" for unit in look(self.units_to_turn_on)]
         if look(self.needs_app_password, False):
@@ -402,7 +422,7 @@ class Installer:
 
     # What apply and undo say at the start of each step, and about how long each takes compared to the others.
     STEPS = (("Programs", 5), ("Encrypted DNS", 1), ("Pi-hole", 8), ("Web server", 1), ("Home page and dashboard", 2),
-             ("The Pi itself", 1), ("Last checks", 1))
+             ("The Pi itself", 1), ("Last checks", 1), ("Apps", 1))
     UNDO_STEPS = (("Home page and dashboard", 1), ("Pi-hole", 2), ("The rest", 1))
 
     # ── Apply ─────────────────────────────────────────────────────────────
@@ -412,9 +432,11 @@ class Installer:
         if found:
             raise InstallError("Nothing was changed, because:\n" + "\n".join(f"  - {p}" for p in found))
         try:
+            if not self.changing_apps and apps.put_back_unfinished(self.m, self.ask_app):
+                self.read_parts()
             for (title, _), step in zip(self.STEPS, (
                     self.install_programs, self.set_up_unbound, self.set_up_pihole, self.set_up_caddy, self.set_up_apps,
-                    self.set_up_system, self.last_checks), strict=True):
+                    self.set_up_system, self.last_checks, self.start_apps), strict=True):
                 self.say(f"== {title}")
                 step()
         except CommandError as exc:
@@ -563,6 +585,7 @@ class Installer:
     def put_back_stale(self):
         """After Pi-hole has its new settings, so it never depends on something that's gone."""
         stale = self.stale_files()
+        self.stop_apps(stale)
         for path in stale:
             if path == f"{SYSTEMD}/pinest-dashboard.service":
                 self.m.run("systemctl", "disable", "--now", "pinest-dashboard")
@@ -617,6 +640,8 @@ class Installer:
         if not self.m.run("id", "-u", USER)[0]:
             self.m.do("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
                       "--shell", "/usr/sbin/nologin", USER)
+        if not self.m.run("getent", "group", apps.GROUP)[0]:      # the units below need it, also without any app
+            self.m.do("groupadd", "--system", apps.GROUP)
         self.m.do("install", "-d", "-o", "root", "-g", USER, "-m", "0750", str(self.m.path(PASSWORDS)))
         admin = f"{PASSWORDS}/password"
         if self.m.read(admin) is not None:      # so that it can be changed on the page
@@ -745,6 +770,64 @@ class Installer:
             raise InstallError(text)
         self.say(f"Everything answers. Note: {text}")
 
+    # ── Apps ──────────────────────────────────────────────────────────────
+
+    def start_apps(self):
+        """After the base has passed its checks. Whatever is wrong with an app is only a note, so it can't stop the rest."""
+        for note in self.app_notes:
+            self.say(f"Note: {note}")
+        for app in self.apps_to_start():
+            self.say(f"Starting {app.name}")
+            try:
+                self.start_app(app)
+            except CommandError as exc:
+                self.say(f"Note: {app.name} can't be started. {exc}")
+                self.silent_apps.append(app.id)
+        for app, _ in self.apps:
+            if app.id not in self.silent_apps and not self.app_answers(app):
+                self.say(f"Note: {app.name} doesn't answer. Look at: sudo journalctl -u {app.unit.removesuffix('.service')} -n 50")
+                self.silent_apps.append(app.id)
+
+    def app_answers(self, app):
+        """Waits for it, but not for one that already crashed: systemd then waits a few seconds and tries again."""
+        ended = []
+
+        def look():
+            if self.ask_app(f"{apps.DOORS}/{app.id}.sock") is not None:
+                return True
+            if self.m.run("systemctl", "is-active", app.unit)[1].strip() in ("activating", "failed"):
+                ended.append(True)
+            return bool(ended)
+        return self.wait_for(look) and not ended
+
+    def start_app(self, app):
+        m, user, here = self.m, f"pinest-app-{app.id}", f"{apps.CODE}/{app.id}"
+        if not m.run("id", "-u", user)[0]:
+            m.do("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", user)
+        # What it sees as the whole system: empty, except for what its unit puts there.
+        m.do("install", "-d", "-m", "0755", *(str(m.path(p)) for p in (f"{here}/root", f"{here}/root/usr", apps.DATA)))
+        for name in ("bin", "lib", "lib64", "sbin"):
+            m.do("ln", "-sfn", f"usr/{name}", str(m.path(f"{here}/root/{name}")))
+        m.do("install", "-d", "-m", "0700", "-o", user, "-g", user, str(m.path(f"{apps.DATA}/{app.id}")))
+        socket = f"pinest-door-{app.id}.socket"
+        m.run("systemctl", "stop", socket, f"pinest-door-{app.id}.service")
+        m.do("systemctl", "enable", "--quiet", app.unit, socket)
+        m.run("systemctl", "reset-failed", app.unit, socket)
+        m.do("systemctl", "restart", app.unit)
+        m.do("systemctl", "start", socket)
+        m.state.setdefault("apps", {})[app.id] = self.app_version(app)
+        m.save()
+
+    def stop_apps(self, files):
+        """The ones whose units are among these files."""
+        units = apps.units_in(files)
+        if units:
+            self.m.run("systemctl", "disable", "--now", *units)
+            self.m.run("systemctl", "reset-failed", *units)      # or systemd keeps a crashed one in its lists
+            for unit in units:
+                self.m.state.get("apps", {}).pop(re.sub(r"^pinest-(app|door)-|\.\w+$", "", unit), None)
+            self.m.save()
+
     # ── Undo ──────────────────────────────────────────────────────────────
 
     def undo(self, pihole=None):
@@ -755,6 +838,7 @@ class Installer:
         try:
             m.remember()      # it outlives the state
             self.say("== Home page and dashboard")
+            self.stop_apps(m.state.get("files", {}))
             for name in ("pinest-dashboard", "pinest-watchdog", "pinest-home"):
                 m.run("systemctl", "disable", "--now", name)
             m.state.pop("running", None)

@@ -22,6 +22,10 @@ class CommandError(Exception):
     pass
 
 
+class InstallError(Exception):
+    """In words for the person at the terminal."""
+
+
 def failure(args, out):
     if any(word in args for word in SECRET):
         first = min(args.index(word) for word in SECRET if word in args) + 1

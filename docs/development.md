@@ -8,24 +8,26 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide (`install.md`), and this page. Its pictures aren't in the download. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
-| `tests/` | Tests for `pinest/`. `tests/debian` installs and updates a release in a clean Debian |
-| `tools/` | `package.sh` makes the release download, `licenses.mjs` collects the licenses of what's in the pages |
-| `.github/workflows` | The same checks on GitHub for every push, and the release |
+| `apps/` | Apps that anyone can install, each in its own folder. They aren't in the release download. How to write one is in `docs/apps.md` |
+| `tests/` | Tests for `pinest/`. `tests/debian` installs and updates a release in a clean Debian, and has an app that tries to break out |
+| `tools/` | `package.sh` makes the release download, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
+| `.github/workflows` | The same checks on GitHub for every push, the release, and publishing the apps |
 | `base/home`, `base/dashboard` | `server/` is a Python API on localhost, `web/` is the page |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
 On the Pi: the release in `/opt/pinest`, settings in `/etc/pinest`, generated files in `/etc/pinest/generated`, and how everything was before
 in `/var/lib/pinest`, for undo. `added.json` there lists what was installed, and stays after undo, for uninstall. `update.json` says how the last update went,
-for the dashboard. During an update, `/opt/pinest.old` is the last version that worked.
+for the dashboard. During an update, `/opt/pinest.old` is the last version that worked. Installed apps are in `/opt/pinest-apps`, and what people save in them is
+in `/var/lib/pinest-apps`.
 
 ## part.toml
 
-One per part of the base, and later one per app. The web address, home page entry, dashboard entry, watchdog check and restart
+One per part of the base. Apps have an `app.toml` instead, which can say much less. The web address, home page entry, dashboard entry, watchdog check and restart
 permission all come from it.
 
 | Setting | What it does |
@@ -33,7 +35,7 @@ permission all come from it.
 | `id`, `name` | Unique short name, and the name people see |
 | `the` | The name in the middle of a sentence, such as `the home page` |
 | `unit` | The systemd unit, ending in `.service`. The dashboard may restart it |
-| `check` | What must answer: `http://…`, `tcp://host:port` or `dns://ip:port` |
+| `check` | What must answer: `http://…`, `tcp://host:port` or `dns://ip:port`. Apps get `unix:` with their door |
 | `restart` | What a restart does, shown before confirming. `{domain}` becomes the home's domain |
 | `port` | Only for things that aren't websites, such as a game server |
 | `[web]` | A website: `subdomain` and `port`. `start` is the path to open first. With `files`, Caddy serves that folder and sends only `/api` to the port. `strict` adds security headers |
@@ -49,6 +51,7 @@ npm --prefix base/home/web ci                      # exact packages; the same fo
 npm --prefix base/home/web run build               # type-checks and writes web/dist; the same for base/dashboard/web
 python base/dashboard/server/sample.py             # the dashboard's API with made-up data, then:
 npm --prefix base/dashboard/web run dev
+python tools/package_apps.py                       # out/apps: every app, packed, and the list
 tools/package.sh                                   # out/thepinest.tar.gz, from the last commit and the built pages
 sudo tests/debian/run.sh out/thepinest.tar.gz      # installs, updates and removes it in a clean Debian, on Debian or Ubuntu
 ```
@@ -62,6 +65,10 @@ sudo tests/debian/run.sh out/thepinest.tar.gz      # installs, updates and remov
 `pinest update` and the commands in the README take the newest published release, so drafts and pre-releases reach nobody. Keep the names
 `thepinest.tar.gz` and `thepinest.tar.gz.sha256`, and the folder `thepinest` in it: installed versions look for those. An installed version also starts
 the new one with `pinest update --finish` and reads what it says, so the lines that `finish()` in `update.py` prints have to stay the same.
+
+**Apps** have nothing to do with that. After a change in `apps/`, with a higher `version` in its `app.toml`, start the workflow "Publish apps" on `main`. It runs all
+checks and then replaces the list in the release called `apps`. It refuses while the demo `apps/notes` is there. Everyone can install them right away, so read what you publish. That release has to stay a pre-release:
+otherwise `pinest update` would take it for the newest ThePiNest.
 
 When a release doesn't work somewhere, the version before it comes back and applies the settings its own way. So it has to understand what the new one left:
 
@@ -87,6 +94,9 @@ When a release doesn't work somewhere, the version before it comes back and appl
   the version that ran before puts itself back. `tests/test_update.py` cuts an update off at every change it makes, and each time the same command has to finish it.
 - The dashboard can only start `pinest-update.service`, which takes nothing from the page. Never give that unit an argument, a file or an address to read
   that the dashboard's user can write.
+- An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
+  Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.
+- Whatever goes wrong with an app is a note. It never stops `apply`, an update or the base.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.
 - Servers listen on localhost and never run as root. Caddy is what the network sees.

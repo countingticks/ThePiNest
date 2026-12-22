@@ -125,6 +125,17 @@ class FakePi(Machine):
         self.users.add(args[-1])
         return ""
 
+    def run_cp(self, *args):
+        source, target = args[-2:]
+        shutil.copytree(source, target, dirs_exist_ok=True)
+        return ""
+
+    def run_install(self, *args):
+        for path in args[args.index("0700" if "0700" in args else "-m") + 1:]:
+            if str(self.root) in path:
+                Path(path).mkdir(parents=True, exist_ok=True)
+        return ""
+
     def run_bash(self, script, *args):
         if script == "/opt/pihole/uninstall.sh":
             self.path("/usr/bin/pihole-FTL").unlink()
@@ -228,11 +239,18 @@ class PiTest(unittest.TestCase):
             (self.root / f"base/{page}/web/dist").mkdir(parents=True, exist_ok=True)
             (self.root / f"base/{page}/web/dist/index.html").write_text("page")
 
+    def ask_app(self, door):
+        """An app answers when it runs, unless its program says broken."""
+        name = Path(door).stem
+        code = self.pi.read(f"/opt/pinest-apps/{name}/app/server/server.py") or ""
+        return 404 if f"pinest-app-{name}" in self.pi.running and "broken" not in code else None
+
     def installer(self, settings=HOME):
         self.pi._state = None      # as in a new run
         made = Installer(self.pi, settings, root=self.root, say=lambda *_: None)
         made.dns, made.http, made.sleep = self.dns, getattr(self, "http", lambda url, host=None: 200), lambda _: None
         made.pihole_api = self.pi.pihole_api
+        made.ask_app = self.ask_app
         return made
 
     def existing_pihole(self, **more):

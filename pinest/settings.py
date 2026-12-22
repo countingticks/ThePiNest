@@ -14,6 +14,8 @@ BLOCKLISTS = ("https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
 STRONGER = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt"               # the other one setup offers
 HOME_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+APP_ID = r"[a-z][a-z0-9-]{0,18}[a-z0-9]"
+RESERVED = ("pihole", "dashboard", "apps", "home", "www", "admin", "pinest")      # addresses no app can have
 
 
 class SettingsError(Exception):
@@ -27,6 +29,12 @@ class Link:
     name: str
     url: str
     description: str = ""
+
+
+@dataclass(frozen=True)
+class AppSettings:
+    id: str
+    address: str      # what comes before the domain
 
 
 @dataclass(frozen=True)
@@ -44,6 +52,7 @@ class Settings:
     disable_unused: bool = True
     desktop_login: str = "ask"
     links: tuple = ()
+    apps: tuple = ()
 
 
 # ── Checks: each returns the value to use, or raises ValueError with what's wrong ─────────────
@@ -151,6 +160,36 @@ def _links(value, problems):
     return tuple(links)
 
 
+def _app_address(value):
+    if not isinstance(value, str) or not re.fullmatch(LABEL, value):
+        raise ValueError('must be a name with only lowercase letters, numbers and dashes, such as "notes"')
+    if value in RESERVED:
+        raise ValueError(f'can\'t be "{value}", because ThePiNest uses that itself')
+    return value
+
+
+def _apps(value, problems):
+    if not isinstance(value, dict) or any(not isinstance(v, dict) for v in value.values()):
+        problems.append("apps: write each one as its own section, such as [apps.notes]")
+        return ()
+    apps = []
+    for name, entry in value.items():
+        where = f"apps.{name}"
+        problems += [_unknown(key, ("address",), f"{where}.{key}") for key in entry if key != "address"]
+        if not re.fullmatch(APP_ID, name):
+            problems.append(f"{where}: isn't the name of an app")
+            continue
+        try:
+            address = _app_address(entry.get("address", name))
+        except ValueError as exc:
+            problems.append(f"{where}.address: {exc}")
+            continue
+        if address in (a.address for a in apps):
+            problems.append(f"{where}.address: another app already has {address}")
+        apps.append(AppSettings(name, address))
+    return tuple(apps)
+
+
 def _web_address(url):
     if not isinstance(url, str) or re.search(r"\s", url):
         return False
@@ -163,8 +202,8 @@ def _web_address(url):
 
 def check_value(key, value):
     """One answer, checked like the settings file. ValueError says what's wrong with it."""
-    if key == "blocklist":
-        return _blocklist(value)
+    if key in ("blocklist", "app_address"):
+        return {"blocklist": _blocklist, "app_address": _app_address}[key](value)
     return next(keys[key] for keys in SECTIONS.values() if key in keys)(value)
 
 
@@ -191,7 +230,33 @@ def render(settings):
         lines += ["", "[[links]]", f"name = {_toml(link.name)}"]
         lines += [f"description = {_toml(link.description)}"] if link.description else []
         lines += [f"url = {_toml(link.url)}"]
+    for app in settings.apps:
+        lines += ["", *app_section(app)]
     return "\n".join(lines) + "\n"
+
+
+def app_section(app):
+    return [f"[apps.{app.id}]", f"address = {_toml(app.address)}"]
+
+
+def with_app(text, app):
+    """The settings file with this app in it, or with its new address. Everything else stays as someone wrote it."""
+    return without_app(text, app.id).rstrip("\n") + "\n\n" + "\n".join(app_section(app)) + "\n"
+
+
+def without_app(text, name):
+    kept, inside = [], False
+    for line in text.splitlines():
+        if re.match(rf"\s*\[\s*apps\s*\.\s*{re.escape(name)}\s*\]", line):
+            inside = True
+            while kept and not kept[-1].strip():
+                kept.pop()
+        elif inside and (not line.strip() or re.match(r"\s*[\[#]", line)):      # the section ends here
+            inside = False
+            kept.append(line)
+        elif not inside:
+            kept.append(line)
+    return "\n".join(kept).rstrip("\n") + "\n"
 
 
 def _toml(value):
@@ -212,8 +277,10 @@ def parse(text):
     for name, content in data.items():
         if name == "links":
             values["links"] = _links(content, problems)
+        elif name == "apps":
+            values["apps"] = _apps(content, problems)
         elif name not in SECTIONS:
-            problems.append(_unknown(name, (*SECTIONS, "links"), f"[{name}]"))
+            problems.append(_unknown(name, (*SECTIONS, "links", "apps"), f"[{name}]"))
         elif not isinstance(content, dict):
             problems.append(f"{name}: must be a section, written as [{name}] on its own line")
         else:

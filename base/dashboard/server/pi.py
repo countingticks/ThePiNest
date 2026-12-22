@@ -118,6 +118,21 @@ def dns_answers(host, port, timeout):
 
 # ── The real Pi ───────────────────────────────────────────────────────────
 
+def ask_door(path, timeout):
+    """The status of an app, through the only way into its network. None when it doesn't answer."""
+    door = http.client.HTTPConnection("app", timeout=timeout)
+    try:
+        door.sock = socket.socket(socket.AF_UNIX)
+        door.sock.settimeout(timeout)
+        door.sock.connect(path)
+        door.request("GET", "/", headers={"User-Agent": "pinest"})
+        return door.getresponse().status
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    finally:
+        door.close()
+
+
 class Pi:
     def __init__(self):
         self._version = updates.installed_version()
@@ -203,12 +218,14 @@ class Pi:
 
     def answers(self, url, timeout=CHECK_TIMEOUT):
         """Is the process there and talking? For http://, any answer below 500 counts. tcp:// only has to accept
-        a connection. dns:// is asked for localhost, which a resolver answers by itself, so it also works offline."""
+        a connection. unix: is the door of an app. dns:// is asked for localhost, which a resolver answers by itself, so it also works offline."""
         try:
             target = urlsplit(url)
             if target.scheme == "tcp":
                 socket.create_connection((target.hostname, target.port), timeout=timeout).close()
                 return True
+            if target.scheme == "unix":
+                return (ask_door(target.path, timeout) or 500) < 500
             if target.scheme == "dns":
                 return dns_answers(target.hostname, target.port, timeout)
             urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "dashboard"}),

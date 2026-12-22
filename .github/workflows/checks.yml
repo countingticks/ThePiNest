@@ -27,6 +27,9 @@ jobs:
         working-directory: base/dashboard/server
       - run: python -m unittest
         working-directory: base/home/server
+      - run: python tools/package_apps.py --check
+      - name: The tests that apps bring along
+        run: for tests in apps/*/tests; do python -m unittest discover "$tests"; done
 
   download:
     runs-on: ubuntu-24.04
@@ -43,10 +46,13 @@ jobs:
             npm --prefix base/$page/web run build
           done
       - run: tools/package.sh
+      - run: python3 tools/package_apps.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thepinest
-          path: out/thepinest.tar.gz*
+          path: |
+            out/thepinest.tar.gz*
+            out/apps
           if-no-files-found: error
 
   install:

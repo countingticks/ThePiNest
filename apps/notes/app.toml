@@ -1,0 +1,12 @@
+format = 1
+id = "notes"
+name = "Notes"
+description = "A demo: a notepad that everyone at home shares."
+version = "1.0.0"
+start = "server/server.py"
+author = "ThePiNest"
+license = "MIT"
+source = "https://github.com/countingticks/ThePiNest"
+
+[web]
+files = "web"

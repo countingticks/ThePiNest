@@ -5,7 +5,7 @@ import re
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
-APP = PurePosixPath("/opt/pinest")                 # the release, with the same folders as the repository
+RELEASE = PurePosixPath("/opt/pinest")             # the release, with the same folders as the repository
 GENERATED = PurePosixPath("/etc/pinest/generated")
 PASSWORDS = "/etc/pinest/dashboard"                # the dashboard's two passwords
 USER = "pinest"                                    # runs the dashboard and the watchdog, never as root
@@ -57,7 +57,7 @@ def _no_clashes(parts):
     for what, values in (
         ("id", [p["id"] for p in parts]),
         ("web address", [p["web"]["subdomain"] for p in parts if "web" in p]),
-        ("port", [p[k]["port"] if k else p["port"] for p in parts for k in ("web", "") if (k in p if k else "port" in p)]),
+        ("port", [place["port"] for p in parts for place in (p.get("web", {}), p) if "port" in place]),
     ):
         double = {v for v in values if values.count(v) > 1}
         if double:
@@ -79,16 +79,32 @@ STRICT = """\
 """
 
 
+# For apps, in every answer. The page can only load from its own address and send to it, so it can't pass on what people type or
+# bother other pages at home. defer makes it count even when the app sends headers of its own.
+APP = """\
+	header {
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-DNS-Prefetch-Control off
+		defer
+	}
+"""
+
+
 def caddy_site(settings, part):
     web = part["web"]
-    body = STRICT if web.get("strict") else ""
+    # An app has a door instead of a port, see apps.py.
+    program = f"unix/{web['door']}" if "door" in web else f"localhost:{web['port']}"
+    body = APP if "door" in web else STRICT if web.get("strict") else ""
     if "files" in web:
+        folder = web.get("root") or f"{RELEASE}/{part['folder'].parent.name}/{part['folder'].name}"
         body += f"""\
 	handle /api/* {{
-		reverse_proxy localhost:{web['port']}
+		reverse_proxy {program}
 	}}
 	handle {{
-		root * {APP}/{part['folder'].parent.name}/{part['folder'].name}/{web['files']}
+		root * {folder}/{web['files']}
 		try_files {{path}} /index.html
 		file_server
 	}}
@@ -96,7 +112,7 @@ def caddy_site(settings, part):
     else:
         if web.get("start", "/") != "/":
             body += f"\tredir / {web['start']}\n"
-        body += f"\treverse_proxy localhost:{web['port']}\n"
+        body += f"\treverse_proxy {program}\n"
     return f"# {NOTE}\nhttp://{host(settings, part)} {{\n{body}}}\n"
 
 

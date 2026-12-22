@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notes</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/notes.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Notes</h1>
+      <p>Everyone at home sees and changes the same ones.</p>
+    </header>
+    <form id="new">
+      <label for="text">New note</label>
+      <textarea id="text" rows="3" maxlength="20000" required></textarea>
+      <button>Add</button>
+    </form>
+    <p id="message" role="status"></p>
+    <ul id="notes" aria-label="Notes"></ul>
+  </main>
+</body>
+</html>

@@ -64,7 +64,7 @@ def style_line(top, bottom):
     return "  " + "".join(f"\x1b[38;5;{COLOURS[a]};48;5;{COLOURS[b]}m▀" for a, b in zip(top, bottom)) + "\x1b[0m"
 
 
-COMMAND = r"(?:sudo )?pinest (?:setup|router|doctor|apply --check|apply|update|undo|uninstall|password (?:admin|pihole)|generate SETTINGS FOLDER)|sudo reboot"
+COMMAND = r"(?:sudo )?pinest (?:setup|router|doctor|apply --check|apply|update|undo|uninstall|apps|install (?:APP|[a-z0-9./-]*[a-z0-9])|address APP NEW|remove (?:APP|[a-z0-9-]+)|check FOLDER|password (?:admin|pihole)|generate SETTINGS FOLDER)|sudo reboot"
 # How a line begins, and the colour that beginning gets.
 BADGES = {"The Pi is ready": GREEN, "Everything works": GREEN, "Everything is as the settings say": GREEN, "Done": GREEN, "Undone": GREEN,
           "Saved": GREEN, "Updated": GREEN, "You have the newest release": GREEN, "ThePiNest is gone": GREEN, "Your router": ORANGE, "This would change": ORANGE, "Not yet": RED, "Stopped": YELLOW}

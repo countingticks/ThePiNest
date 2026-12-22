@@ -3,6 +3,7 @@
 import re
 import shutil
 
+from . import apps
 from .generate import USER
 from .install import CADDY_SITES, CADDYFILE, IMPORT, SYSTEMD, Installer, InstallError
 from .machine import CommandError
@@ -126,6 +127,12 @@ class Uninstaller:
                 self.remove_user(name)
 
     def remove_itself(self):
+        for name in {*apps.folders(self.m, apps.CODE), *apps.folders(self.m, apps.DATA)}:
+            apps.delete(self.m, name, data=True)
+        for folder in (apps.CODE, apps.DATA):
+            self.remove(folder)
+        if self.m.run("getent", "group", apps.GROUP)[0]:
+            self.m.run("groupdel", apps.GROUP)
         self.remove_user(USER)
         for path in OURS:
             self.remove(path)

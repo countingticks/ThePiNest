@@ -5,7 +5,7 @@ The report can be shared: it has home network addresses in it, but no passwords,
 
 import shutil
 
-from . import VERSION, network, update
+from . import VERSION, apps, network, update
 from .generate import PASSWORDS, PROVIDERS
 from .install import AD_NAMES, AGAIN, NEEDS_SUDO, RESTART
 
@@ -102,13 +102,20 @@ class Doctor:
     def pages(self, services):
         if "caddy" not in services:
             return
-        silent = [part for part in self.i.parts if "web" in part and part["unit"].removesuffix(".service") in services
+        silent = [part for part in self.i.parts if "web" in part and "app" not in part and part["unit"].removesuffix(".service") in services
                   and self.http(f"http://127.0.0.1{self.path(part)}", self.i.host(part)) != 200]
         for part in silent:
             unit = part["unit"].removesuffix(".service")
             self.add(PROBLEM, f"http://{self.i.host(part)} doesn't answer", f"Run: sudo systemctl restart {unit} caddy")
         if not silent:
             self.add(OK, "The pages answer")
+        for note in self.i.app_notes:
+            self.add(NOTE, note)
+        for app, _ in self.i.apps:
+            unit = app.unit.removesuffix(".service")
+            # Only root and our own services get in there. Without sudo it just isn't tested.
+            if unit in services and self.m.is_root() and self.i.ask_app(f"{apps.DOORS}/{app.id}.sock") is None:
+                self.add(PROBLEM, f"The app {app.name} doesn't answer", f"Run: sudo systemctl restart {unit}. If that doesn't help: sudo journalctl -u {unit} -n 50")
 
     @staticmethod
     def path(part):

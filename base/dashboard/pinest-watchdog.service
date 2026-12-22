@@ -11,6 +11,8 @@ RestartSec=10
 
 # Same user as the dashboard: the polkit rule 50-pinest.rules lets it restart the listed units, nothing else.
 User=pinest
+# Asks the apps whether they're all right
+SupplementaryGroups=pinest-apps
 # What it did, for the dashboard to show. Kept when this restarts, gone when the Pi does.
 RuntimeDirectory=pinest-watchdog
 RuntimeDirectoryMode=0700

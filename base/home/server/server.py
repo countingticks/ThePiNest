@@ -30,10 +30,26 @@ CHECK_TIMEOUT = 2.0       # seconds before a service counts as down
 
 # ── Services ──────────────────────────────────────────────────────────────
 
+def ask_door(path, timeout):
+    """The status of an app, through the only way into its network. None when it doesn't answer."""
+    door = http.client.HTTPConnection("app", timeout=timeout)
+    try:
+        door.sock = socket.socket(socket.AF_UNIX)
+        door.sock.settimeout(timeout)
+        door.sock.connect(path)
+        door.request("GET", "/", headers={"User-Agent": "pinest"})
+        return door.getresponse().status
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    finally:
+        door.close()
+
 def check(target):
     """Is it up? Any HTTP answer, even an error page, counts."""
     parsed = urlparse(target)
     try:
+        if parsed.scheme == "unix":
+            return ask_door(parsed.path, CHECK_TIMEOUT) is not None
         if parsed.scheme == "tcp":
             with socket.create_connection((parsed.hostname, parsed.port), timeout=CHECK_TIMEOUT):
                 pass

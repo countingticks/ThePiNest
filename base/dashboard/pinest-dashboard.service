@@ -15,8 +15,8 @@ TimeoutStopSec=15
 
 # Not root. The polkit rule 50-pinest.rules lets this user restart the listed units and reboot, nothing else.
 User=pinest
-# Reading service logs, and the power flags from vcgencmd
-SupplementaryGroups=systemd-journal video
+# Reading service logs, the power flags from vcgencmd, and asking the apps whether they're all right
+SupplementaryGroups=systemd-journal video pinest-apps
 # /var/lib/pinest-dashboard: 7 days of history, recent actions and sessions
 StateDirectory=pinest-dashboard
 StateDirectoryMode=0700

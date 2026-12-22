@@ -12,6 +12,8 @@ EnvironmentFile=/etc/pinest/generated/home.env
 Restart=on-failure
 RestartSec=5
 DynamicUser=yes
+# Asks the apps whether they're all right
+SupplementaryGroups=pinest-apps
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

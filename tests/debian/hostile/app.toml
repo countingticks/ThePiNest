@@ -1,0 +1,6 @@
+format = 1
+id = "hostile"
+name = "Hostile"
+description = "Tries to get out of its box, only for the test."
+version = "1.0.0"
+start = "server/server.py"

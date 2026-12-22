@@ -50,6 +50,7 @@ pinest apply --any-machine || pinest apply --any-machine      # 0.1.0 sometimes 
 ok "it's version $real" version "$real"
 works installed
 
+if [ "$part" = apps ] || [ "$part" = hostile ]; then source /test/apps.sh; else
 echo "=== Update"
 # Releases of our own, from a web server here instead of GitHub.
 from_here() { sed -i "s|^NEWEST = .*|NEWEST = \"$site/newest\"|; s|^DOWNLOAD = .*|DOWNLOAD = \"$site\"|" "$1/pinest/update.py"
@@ -196,11 +197,14 @@ ok "it's finished" is "$(updating)" False
 works "after that"
 fi
 
+fi
+
 echo "=== Undo and uninstall"
 pinest undo --yes --any-machine > /dev/null
 ok "internet names still work" test -n "$(answer debian.org)"
 pinest uninstall --yes --any-machine > /dev/null
 ok "nothing of it runs" bash -c "! ps -eo args | grep -E '^(/usr/s?bin/(pihole-FTL|caddy|unbound)|/usr/bin/python3 /opt/pinest)'"
-ok "nothing of it is left" bash -c '! ls -d /opt/pinest* /etc/pinest /var/lib/pinest* /usr/local/bin/pinest* /etc/systemd/system/pinest* /etc/pihole 2>/dev/null | grep .'
+ok "nothing of it is left" bash -c '! ls -d /opt/pinest* /etc/pinest /var/lib/pinest* /usr/local/bin/pinest* /opt/pinest-apps /etc/systemd/system/pinest* /etc/pihole 2>/dev/null | grep .'
+ok "no user of it is left" bash -c '! getent passwd | grep pinest && ! getent group | grep pinest'
 
 [ $failed = 0 ] && echo "ALL GOOD" || { echo "SOMETHING FAILED"; tail -40 /var/log/pinest.log 2>/dev/null || true; exit 1; }

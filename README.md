@@ -36,7 +36,7 @@ checks everything, and your pages are at `http://home.internal`.
 | Folder | What it does |
 |---|---|
 | [`base/home`](base/home/README.md) | The home page: every service, whether it's up, and a button to open it |
-| [`base/dashboard`](base/dashboard/README.md) | Temperature, memory, services and Pi-hole's numbers. Restarts services that are stuck |
+| [`base/dashboard`](base/dashboard/README.md) | Temperature, memory, services and Pi-hole's numbers. Restarts services that are stuck, and updates ThePiNest |
 | `base/pihole`, `base/unbound` | [Pi-hole](https://pi-hole.net), and encrypted DNS lookups for it |
 | [`base/system`](base/system/README.md) | Security updates, and switching off what isn't used |
 
@@ -56,7 +56,7 @@ One settings file, [`pinest.toml`](pinest/pinest.example.toml), decides everythi
 | `pinest doctor` | Tests everything, and says how to solve what's wrong |
 | `pinest apply --check` | Shows what would change, changes nothing |
 | `sudo pinest apply` | Applies the settings file after you've edited it. Safe to run again |
-| `sudo pinest update` | Installs the newest release. It never does that by itself, but `pinest doctor` says when there is one |
+| `sudo pinest update` | Installs the newest release, and goes back if that doesn't work. The dashboard says when there is one, and has a button for it |
 | `sudo pinest undo` | Puts back what it changed. Pi-hole and other programs stay installed |
 | `sudo pinest uninstall` | Removes ThePiNest and what it installed. What was there before stays |
 | `sudo pinest password admin` | Sets a new password for the dashboard and Pi-hole |

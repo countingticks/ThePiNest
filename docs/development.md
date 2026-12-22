@@ -8,7 +8,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release, `apart.py` runs the work in a process of its own, with a log |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide (`install.md`), and this page. Its pictures aren't in the download. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
@@ -20,7 +20,8 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
 On the Pi: the release in `/opt/pinest`, settings in `/etc/pinest`, generated files in `/etc/pinest/generated`, and how everything was before
-in `/var/lib/pinest`, for undo. `added.json` there lists what was installed, and stays after undo, for uninstall.
+in `/var/lib/pinest`, for undo. `added.json` there lists what was installed, and stays after undo, for uninstall. `update.json` says how the last update went,
+for the dashboard. During an update, `/opt/pinest.old` is the last version that worked.
 
 ## part.toml
 
@@ -62,6 +63,12 @@ sudo tests/debian/run.sh out/thepinest.tar.gz      # installs, updates and remov
 `thepinest.tar.gz` and `thepinest.tar.gz.sha256`, and the folder `thepinest` in it: installed versions look for those. An installed version also starts
 the new one with `pinest update --finish` and reads what it says, so the lines that `finish()` in `update.py` prints have to stay the same.
 
+When a release doesn't work somewhere, the version before it comes back and applies the settings its own way. So it has to understand what the new one left:
+
+- `state.json`, `added.json`, `update.json` and the dashboard's own files only get new fields. What's in them never changes its meaning.
+- Everything a version changes on the Pi goes through `Machine.manage` or a field that the version before already puts back.
+- The new pages can meet the API of the version before for a moment, so a new field in its answers may be missing.
+
 ## Rules
 
 - The house must never lose internet because of the Pi. Test DNS before switching to it, and switch back if the test fails.
@@ -76,7 +83,10 @@ the new one with `pinest update --finish` and reads what it says, so the lines t
 - `blocklists` go through Pi-hole's API. Only lists that `pinest` added are ever removed, and someone's own Pi-hole doesn't get the default one.
 - Change Pi-hole's settings only through `write_pihole`, which stops Pi-hole meanwhile. Otherwise a restart can hang for a minute.
 - `doctor` never changes anything, and its report can be shared: no passwords, MAC addresses or names someone looked up.
-- An update downloads, checks and tries the new version before it touches the installed one. The new version then applies the settings itself.
+- An update downloads, checks and tries the new version before it touches the installed one. The new version then applies the settings itself. If that fails,
+  the version that ran before puts itself back. `tests/test_update.py` cuts an update off at every change it makes, and each time the same command has to finish it.
+- The dashboard can only start `pinest-update.service`, which takes nothing from the page. Never give that unit an argument, a file or an address to read
+  that the dashboard's user can write.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.
 - Servers listen on localhost and never run as root. Caddy is what the network sees.

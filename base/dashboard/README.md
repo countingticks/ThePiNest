@@ -6,13 +6,14 @@ Signing in adds restarts, logs, pausing Pi-hole and what Pi-hole blocks most.
 ```
 dashboard/
 ├── part.toml                what pinest needs to know about it
-├── pinest-dashboard.service, pinest-watchdog.service   systemd units
+├── pinest-dashboard.service, pinest-watchdog.service, pinest-update.service   systemd units
 ├── server/                  API on 127.0.0.1:9001 (Python standard library only)
 │   ├── server.py             requests, warnings, restarts. The warning limits are at the top
 │   ├── pi.py                 reads the Pi, runs systemctl and journalctl
 │   ├── pihole.py             Pi-hole's numbers and pausing
 │   ├── auth.py               password, sessions, sign-in limits
 │   ├── history.py            7 days of readings
+│   ├── updates.py            whether there's a new release, and how far an update is
 │   ├── passwords.py          saves the two passwords, for `pinest password`
 │   ├── watchdog.py           restarts stuck services, a separate program. Its limits are at the top
 │   └── sample.py, sample-services.json, test_server.py   made-up data and tests
@@ -20,7 +21,7 @@ dashboard/
 ```
 
 `pinest` installs it. The app is in `/opt/pinest/base/dashboard`, its history in `/var/lib/pinest-dashboard`. It runs as the user `pinest`, who may
-only restart the units in its list, and the Pi.
+only restart the units in its list and the Pi, and start an update.
 
 ## Pages
 
@@ -29,6 +30,7 @@ only restart the units in its list, and the Pi.
 | `/` | Everything at a glance. Restarting things needs signing in |
 | `/admin/login` | Sign in. Pages below lead here first, and back afterwards |
 | `/admin/password` | Change the admin password |
+| `/admin/update` | Update ThePiNest: what will happen, how far it is, and how it ended |
 | `/admin/logs/<id>` | The last 100 log lines of a service, such as `/admin/logs/pihole` |
 
 ## The two passwords
@@ -63,6 +65,16 @@ The dashboard may overwrite the admin password's file, for "Change password", an
 
 The list, the restart permission and the watchdog's checks come from each part's `part.toml`, explained in [`docs/development.md`](../../docs/development.md).
 Services whose unit isn't installed are hidden.
+
+## Updates of ThePiNest
+
+About once a day the Pi asks GitHub for the number of the newest release. Your browser never does. When there's a newer one, everyone sees a line at the top
+with a link to what's new, and the admin can install it.
+
+The dashboard doesn't install anything itself. It may only start `pinest-update.service`, which runs `pinest update` as root and always takes the newest
+release: nothing from the page reaches it. An update that was started in a terminal shows up here too, and only one runs at a time. How it goes is in
+`/var/lib/pinest/update.json`, so the page can be closed, and finds its way back after the dashboard restarts. If the new version doesn't work, the version
+before comes back. [What that covers](../../docs/install.md#later). Its log: `sudo less /var/log/pinest.log`
 
 ## Automatic restarts
 

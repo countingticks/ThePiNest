@@ -64,8 +64,15 @@ You can delete the download: `rm -r thepinest thepinest.tar.gz*`
 
 ## Later
 
-**Updates.** `pinest doctor` says when there's a new version. To install it: `sudo pinest update`. It keeps your settings, and a download that fails or is
-damaged changes nothing. The Pi installs its own security updates, and Pi-hole's are up to you: `sudo pihole -up`.
+**Updates.** The dashboard says at the top when there's a new version. Sign in and press **Update**, or run `sudo pinest update`. The very first update, from
+0.1.0, only works with the command. It keeps your settings, and nothing is ever installed without you asking.
+
+- A download that fails or is damaged changes nothing.
+- When the new version can't be installed or doesn't work afterwards, the version before comes back by itself, with its own files, services and Pi-hole
+  settings. Two things don't go back: packages that the new version installed stay, and so does what the dashboard saved meanwhile.
+- When it's interrupted, for example by a power cut, the same button or command finishes it.
+
+The Pi installs its own security updates, and Pi-hole's are up to you: `sudo pihole -up`.
 
 **Changing something.** Run `sudo pinest setup` again, or edit `/etc/pinest/pinest.toml` and run `sudo pinest apply`.
 

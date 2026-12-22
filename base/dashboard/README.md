@@ -24,8 +24,8 @@ only restart the units in its list, and the Pi.
 
 ## The two passwords
 
-**Admin password**, for signing in to the dashboard. At least 10 characters. It crosses the home network unencrypted, so don't use it
-anywhere else. To change it, or if it's forgotten (this also signs everyone out):
+**Admin password**, for signing in to the dashboard, and to Pi-hole's page if you say yes to that. At least 10 characters. It crosses
+the home network unencrypted, so don't use it anywhere else. To change it, or if it's forgotten (this also signs everyone out):
 
 ```bash
 sudo pinest password admin

@@ -10,8 +10,10 @@ import unittest
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import auth
+import passwords
 import pi
 import sample
 import server
@@ -414,6 +416,66 @@ class HistoryTest(unittest.TestCase):
             now[0] += 8 * 24 * 3600
             again.add(values)
             self.assertEqual(len(again.samples), 1)
+
+
+class PasswordsTest(unittest.TestCase):
+    """One password for the dashboard and Pi-hole's page, against a stand-in for Pi-hole."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.first = Path(folder.name) / "pihole-password"
+        self.first.write_text("random")
+        self.password, self.commands, self.refuses, self.saved = "old", [], False, {}
+        self.slow = 2      # sign-ins before Pi-hole notices a password that was just set
+        for name, value in (("FIRST_PIHOLE_PASSWORD", self.first), ("pihole", self.api), ("pihole_setting", self.setting),
+                            ("save", self.saved.__setitem__), ("time", mock.Mock())):
+            patch = mock.patch.object(passwords, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def setting(self, key, *value):
+        self.commands.append(value)
+        if key == passwords.PIHOLE_HASH:
+            self.password = value[0].removeprefix("hash of ") if value else self.password
+        else:
+            self.password = value[0]
+        return f"hash of {self.password}"
+
+    def api(self, method, path, body=None, sid=None):
+        if (method, path) == ("POST", "/auth"):
+            self.slow -= 1
+            if body["password"] != self.password or self.slow >= 0:
+                raise urllib.error.HTTPError(path, 401, "", {}, None)
+            return {"session": {"valid": True, "sid": "s1"}}
+        if (method, path) == ("PATCH", "/config"):
+            if self.refuses:
+                raise urllib.error.HTTPError(path, 403, "", {}, None)
+            self.password = body["config"]["webserver"]["api"]["password"]
+        return {}
+
+    def choose(self, answer):
+        with mock.patch.object(passwords.getpass, "getpass", return_value="correct horse"), \
+                mock.patch("builtins.input", return_value=answer), mock.patch("builtins.print"):
+            passwords.set_admin()
+        self.assertTrue(auth.verify_password("correct horse", self.saved["password"]))
+
+    def test_same_password_for_both(self):
+        self.choose("")
+        self.assertEqual(self.password, "correct horse")
+        self.assertFalse(self.first.exists(), "the random one doesn't work any more")
+        self.assertNotIn("correct horse", str(self.commands), "other users can see commands")
+
+    def test_only_the_dashboard(self):
+        self.choose("n")
+        self.assertEqual((self.password, self.commands), ("old", []))
+        self.assertTrue(self.first.exists())
+
+    def test_pihole_keeps_its_old_password_when_it_fails(self):
+        self.refuses = True
+        self.choose("y")
+        self.assertEqual(self.password, "old")
+        self.assertTrue(self.first.exists())
 
 
 class PiholeTest(unittest.TestCase):

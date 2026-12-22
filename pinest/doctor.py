@@ -7,7 +7,7 @@ import shutil
 
 from . import network
 from .generate import PASSWORDS, PROVIDERS
-from .install import AD_NAMES
+from .install import AD_NAMES, NEEDS_SUDO
 
 OK, NOTE, PROBLEM = "ok", "note", "problem"
 
@@ -133,7 +133,7 @@ class Doctor:
         free = shutil.disk_usage(self.m.root).free / 1024**3
         if free < 1:
             self.add(PROBLEM, f"The disk is almost full: {free:.1f} GB left", "Delete what you don't need, or run: sudo apt clean")
-        waiting = [s for s in self.i.plan() if not s.startswith("Some of it can only be seen with sudo")]
+        waiting = [s for s in self.i.plan() if s != NEEDS_SUDO]
         if waiting:
             self.add(NOTE, f"The Pi isn't as the settings file says ({len(waiting)} differences)",
                      "See them with: sudo pinest apply --check. Then: sudo pinest apply")

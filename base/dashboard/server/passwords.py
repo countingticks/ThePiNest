@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Sets the dashboard's two passwords. Run on the Pi:
+"""Sets the passwords. Run on the Pi:
 
-    sudo pinest password admin     the password for signing in to the dashboard
-    sudo pinest password pihole    the app password made in Pi-hole
+    sudo pinest password admin     the password for the dashboard, and for Pi-hole's page if you want
+    sudo pinest password pihole    the app password made in Pi-hole, for the numbers on the dashboard
 
 Nothing is shown while typing. The dashboard notices the change by itself.
 """
@@ -10,8 +10,11 @@ Nothing is shown while typing. The dashboard notices the change by itself.
 import getpass
 import json
 import os
+import secrets
 import shutil
+import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,7 +23,9 @@ import auth
 
 CONFIG_DIR = Path(os.environ.get("DASHBOARD_CONFIG", "/etc/pinest/dashboard"))
 GROUP = os.environ.get("DASHBOARD_GROUP", "pinest")   # the dashboard's user, who must be able to read them
+FIRST_PIHOLE_PASSWORD = CONFIG_DIR.parent / "pihole-password"   # the random one from the installation
 PIHOLE_URL = "http://127.0.0.1:8081"
+PIHOLE_HASH = "webserver.api.pwhash"
 
 
 def save(name, text):
@@ -36,7 +41,7 @@ def save(name, text):
 
 
 def set_admin():
-    print("Choose the dashboard's admin password.")
+    print("Choose the admin password, for the dashboard and Pi-hole's page.")
     print("It crosses the home network unencrypted, so don't use it anywhere else.")
     while True:
         password = getpass.getpass("New password: ")
@@ -46,28 +51,88 @@ def set_admin():
             print("They don't match. Try again.")
         else:
             break
+    too = input("Use it for Pi-hole's page too? [Y/n]: ").strip().lower() not in ("n", "no")
     save("password", auth.hash_password(password))
-    print("Admin password saved. Anyone signed in is signed out.")
+    print("Saved for the dashboard. Anyone signed in is signed out.")
+    if not too:
+        return
+    if set_pihole_page(password):
+        FIRST_PIHOLE_PASSWORD.unlink(missing_ok=True)
+        print("Saved for Pi-hole's page.")
+    else:
+        print("Pi-hole's page keeps its old password, because Pi-hole didn't take this one. To try again, run this again.")
+
+
+# ── Pi-hole ───────────────────────────────────────────────────────────────
+
+def pihole(method, path, body=None, sid=None):
+    """Pi-hole's answer. OSError when it refuses or doesn't answer."""
+    headers = {"Content-Type": "application/json", **({"X-FTL-SID": sid} if sid else {})}
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f"{PIHOLE_URL}/api{path}", data=data, method=method, headers=headers)
+    with urllib.request.urlopen(req, timeout=10) as res:
+        return json.loads(res.read() or b"{}")
+
+
+def sign_in(password):
+    """Pi-hole needs a moment before it knows a password that was just set."""
+    for tries_left in reversed(range(10)):
+        try:
+            return pihole("POST", "/auth", {"password": password})["session"]["sid"]
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code != 401 or not tries_left:
+                raise
+            time.sleep(0.5)
+
+
+def sign_out(sid):
+    try:
+        pihole("DELETE", "/auth", sid=sid)
+    except (OSError, ValueError):
+        pass
+
+
+def pihole_setting(*args):
+    return subprocess.run(["pihole-FTL", "--config", *args], capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+
+
+def set_pihole_page(password):
+    """Pi-hole's own command would show the password in the list of running programs. So that one only sets a random
+    password, and Pi-hole's API replaces it with the real one. If that fails, the old one comes back."""
+    try:
+        before = pihole_setting(PIHOLE_HASH)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    done = False
+    try:
+        passing = secrets.token_urlsafe(24)
+        pihole_setting("webserver.api.password", passing)
+        sid = sign_in(passing)
+        pihole("PATCH", "/config", {"config": {"webserver": {"api": {"password": password}}}}, sid)
+        done = pihole_accepts(password) is True
+        sign_out(sid)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        pass
+    finally:
+        if not done:
+            try:
+                pihole_setting(PIHOLE_HASH, before)
+            except (OSError, subprocess.SubprocessError):
+                print("Pi-hole's page has a random password now. To set one: sudo pihole setpassword")
+    return done
 
 
 def pihole_accepts(password):
     """True or False, or None when Pi-hole can't be asked."""
-    req = urllib.request.Request(f"{PIHOLE_URL}/api/auth", data=json.dumps({"password": password}).encode(),
-                                 headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=10) as res:
-            session = json.load(res)["session"]
+        session = pihole("POST", "/auth", {"password": password})["session"]
     except urllib.error.HTTPError as exc:
         return False if exc.code == 401 else None
     except (OSError, ValueError, KeyError):
         return None
     if session.get("valid") and session.get("sid"):
-        # Only a test, so don't leave the session open.
-        end = urllib.request.Request(f"{PIHOLE_URL}/api/auth", method="DELETE", headers={"X-FTL-SID": session["sid"]})
-        try:
-            urllib.request.urlopen(end, timeout=10).close()
-        except OSError:
-            pass
+        sign_out(session["sid"])      # only a test, so don't leave the session open
     return bool(session.get("valid"))
 
 

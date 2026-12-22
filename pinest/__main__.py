@@ -5,7 +5,7 @@
   pinest apply --check           shows what would change, changes nothing
   sudo pinest apply              applies /etc/pinest/pinest.toml. Safe to run again
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
-  sudo pinest password admin     sets the dashboard's password
+  sudo pinest password admin     sets one password for the dashboard and Pi-hole's page
   sudo pinest password pihole    gives the dashboard Pi-hole's app password
   pinest generate SETTINGS FOLDER    writes the generated files into a folder, to look at
 """
@@ -131,7 +131,7 @@ def apply(installer):
     if Path(PIHOLE_PASSWORD).exists():
         print(f"To see Pi-hole's password: sudo cat {PIHOLE_PASSWORD}")
     if installer.settings.dashboard and not Path(PASSWORDS, "password").exists():
-        print("To choose the dashboard's password: sudo pinest password admin")
+        print("To choose one password for the dashboard and Pi-hole: sudo pinest password admin")
     if installer.restart_needed:
         print("To finish, restart the Pi: sudo reboot")
     return 0

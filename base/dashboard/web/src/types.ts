@@ -41,6 +41,24 @@ export type PiholeStatus = {
 
 export type Action = { at: number; what: string };
 
+/** ThePiNest itself. Signed out, there's only the first part, and state is "idle" or "running". */
+export type Update = {
+  version: string | null;
+  available: string | null;
+  /** The address with what's new in it. */
+  notes: string;
+  state: "idle" | "running" | "interrupted" | "failed" | "done";
+
+  from?: string | null;
+  to?: string | null;
+  /** What it's doing now, and about how far it is. */
+  step?: string | null;
+  percent?: number | null;
+  /** Going back to the version before, or gone back to it. */
+  back?: boolean | null;
+  error?: string | null;
+};
+
 export type Status = {
   /** The Pi's clock, in seconds. */
   time: number;
@@ -53,6 +71,8 @@ export type Status = {
   alerts: Alert[];
   updates: number | null;
   restartNeeded: boolean;
+  /** Not there for a moment while 0.1.0 is being updated. */
+  update?: Update;
   services: Service[];
   pihole: PiholeStatus;
   actions?: Action[];
@@ -64,7 +84,7 @@ export type Point = [number, number | null, number | null, number | null, number
 export type History = { range: Range; now: number; length: number; step: number; points: Point[] };
 
 /** Why the page can't be used right now. */
-export type Offline = "pi" | "dashboard" | "web" | "lost" | null;
+export type Offline = "pi" | "dashboard" | "web" | "update" | "lost" | null;
 
 export type DialogState =
   | { type: "restart"; service: Service }

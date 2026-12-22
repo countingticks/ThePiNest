@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { clock, date, isToday } from "@/format";
 import type { Action } from "@/types";
 
-export function Actions({ actions, onRestartPi }: { actions: Action[]; onRestartPi: () => void }) {
+export function Actions({ actions, updating, onRestartPi }: { actions: Action[]; updating: boolean; onRestartPi: () => void }) {
   return (
     <Section label="Recent actions" band>
       <div className="flex flex-wrap items-start justify-between gap-6 phone:flex-col">
@@ -22,7 +22,7 @@ export function Actions({ actions, onRestartPi }: { actions: Action[]; onRestart
             <p className="mt-1.5 text-base text-muted-foreground">Nothing yet.</p>
           )}
         </div>
-        <Button variant="outline" onClick={onRestartPi}>
+        <Button variant="outline" disabled={updating} onClick={onRestartPi}>
           Restart the Pi
         </Button>
       </div>

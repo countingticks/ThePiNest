@@ -9,6 +9,7 @@ import { Login } from "@/components/Login";
 import { Logs } from "@/components/Logs";
 import { Pihole } from "@/components/Pihole";
 import { Services } from "@/components/Services";
+import { UPDATE, UpdateNotice, UpdatePage } from "@/components/Update";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { headline } from "@/headline";
 import { cn } from "@/lib/utils";
@@ -70,10 +71,29 @@ export default function App() {
     void refresh();
   };
 
+  const onUpdateStarted = () => {
+    if (status?.update) patch({ update: { ...status.update, state: "running", step: null, percent: 0, back: false } });
+    void refresh();
+  };
+  // Its page says itself that the dashboard is away.
+  const updating = status?.update?.state === "running";
+  const covered = offline === "update" && path === UPDATE;
+
   const page = () => {
     if (path === LOGIN) return <Login expired={state?.expired} onSignedIn={refresh} />;
     if (path.startsWith("/admin") && !signedIn) return null; // still loading, or on the way to signing in
     if (path === PASSWORD) return <ChangePassword onChanged={refresh} onSignedOut={sessionEnded} />;
+    if (path === UPDATE && status) {
+      return (
+        <UpdatePage
+          status={status}
+          offline={offline}
+          onStarted={onUpdateStarted}
+          onSignedOut={sessionEnded}
+          onRestartPi={() => setDialog({ type: "restart-pi" })}
+        />
+      );
+    }
     const service = path.startsWith(LOGS) && status?.services.find((s) => s.id === path.slice(LOGS.length));
     if (service) return <Logs key={service.id} service={service} onSignedOut={sessionEnded} />;
     if (path === "/admin") return null;
@@ -117,7 +137,8 @@ export default function App() {
         )}
       </header>
       <main>
-        {(overview || offline) && (
+        {overview && !offline && status?.update && <UpdateNotice update={status.update} signedIn={signedIn} />}
+        {(overview || (offline && !covered)) && (
           <div aria-live="polite" className="px-6 pt-9 pb-10 text-center">
             <h1 className="min-h-[1.12em] font-serif text-[clamp(36px,4.4vw,52px)] leading-[1.12] font-medium tracking-[-0.02em] text-balance">
               {top?.title}
@@ -128,13 +149,13 @@ export default function App() {
           </div>
         )}
         {/* While offline, the last known values stay visible but can't be used. */}
-        <div inert={!!offline} className={offline ? "opacity-40" : undefined}>
+        <div inert={!!offline} className={offline && !covered ? "opacity-40" : undefined}>
           {overview ? (
             <>
-              <Services services={status?.services} signedIn={signedIn} open={setDialog} />
+              <Services services={status?.services} signedIn={signedIn && !updating} open={setDialog} />
               <Health status={status} offline={offline} />
               {status && <Pihole status={status} refresh={refresh} />}
-              {status?.actions && <Actions actions={status.actions} onRestartPi={() => setDialog({ type: "restart-pi" })} />}
+              {status?.actions && <Actions actions={status.actions} updating={updating} onRestartPi={() => setDialog({ type: "restart-pi" })} />}
             </>
           ) : (
             page()

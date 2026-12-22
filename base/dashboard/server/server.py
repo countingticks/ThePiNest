@@ -11,9 +11,10 @@ Signed in only (status then also has Pi-hole's lists and recent actions):
   GET  /api/logs?service=     last 100 lines of one service
   POST /api/restart           {"service": "<id from the list>"}
   POST /api/restart-pi        {}
+  POST /api/update            {} installs the newest release of ThePiNest. Nothing in the request has a say in it
   POST /api/blocking          {"minutes": 5, 30 or 60} pauses, {"minutes": 0} resumes
 
-Standard library only. It never runs as root: a polkit rule lets its user restart the listed units and reboot.
+Standard library only. It never runs as root: a polkit rule lets its user restart the listed units, reboot and start an update.
 """
 
 import json
@@ -32,6 +33,7 @@ from urllib.parse import parse_qs, urlsplit
 from auth import MAX_LENGTH, MIN_LENGTH, Auth
 from history import History
 from pihole import Pihole, PiholeError
+from updates import Updates
 from watchdog import STATE_FILE as WATCHDOG_FILE, read_state as read_watchdog
 
 # ── Limits: change them here ──────────────────────────────────────────────
@@ -115,6 +117,7 @@ class Dashboard:
         saved = self._load_state()
         self.auth = Auth(Path(config_dir) / "password", saved.get("auth"), ask_pihole=pihole.check_password)
         self.auth.adopted = lambda: self.log("The admin password was changed in Pi-hole, so it changed here too")
+        self.updating = Updates(system, saved.get("release"))
         self.actions = deque(saved.get("actions", []), maxlen=20)   # newest first
         self.pending = None          # a restart that also stops this program
         self.busy = set()            # services being restarted from here
@@ -142,7 +145,8 @@ class Dashboard:
 
     def save(self):
         with self.lock:
-            data = {"actions": list(self.actions), "pending": self.pending, "auth": self.auth.to_save()}
+            data = {"actions": list(self.actions), "pending": self.pending, "auth": self.auth.to_save(),
+                    "release": self.updating.to_save()}
             temp = self.state_file.with_suffix(".tmp")
             try:
                 temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -173,6 +177,7 @@ class Dashboard:
             self._end_minute()
         alerts = find_alerts(readings, self.cpu_minutes, self.system.power(),
                              self.system.fan_stopped(), self.system.wifi_signal())
+        self.restart_needed = self.system.restart_needed()
         with self.lock:
             self.readings, self.alerts, self.read_at = readings, alerts, time.monotonic()
         self.look_at_services()
@@ -223,8 +228,14 @@ class Dashboard:
     def run_updates(self):
         while True:
             self.updates = self.system.updates_waiting()
-            self.restart_needed = self.system.restart_needed()
             if self.stop.wait(UPDATES_EVERY):
+                return
+
+    def run_releases(self):
+        while True:
+            if self.updating.ask():
+                self.save()
+            if self.stop.wait(600):
                 return
 
     def start(self):
@@ -234,7 +245,7 @@ class Dashboard:
             self.look()
         except Exception as exc:
             print("first look failed:", repr(exc), flush=True)
-        for target in (self.run, self.run_pihole, self.run_updates):
+        for target in (self.run, self.run_pihole, self.run_updates, self.run_releases):
             threading.Thread(target=target, daemon=True).start()
 
     def close(self):
@@ -246,6 +257,7 @@ class Dashboard:
 
     def status(self, signed_in):
         watchdog = read_watchdog(self.watchdog_file)
+        update, updated = self.updating.view(signed_in), self.updating.events()
         with self.lock:
             services = []
             for sid, s in self.services.items():
@@ -275,11 +287,12 @@ class Dashboard:
                 "alerts": self.alerts,
                 "updates": self.updates,
                 "restartNeeded": self.restart_needed,
+                "update": update,
                 "services": services,
                 "pihole": pihole,
             }
             if signed_in:
-                body["actions"] = sorted([*self.actions, *watchdog["events"]], key=lambda a: -a["at"])[:3]
+                body["actions"] = sorted([*self.actions, *watchdog["events"], *updated], key=lambda a: -a["at"])[:3]
             return body
 
     # ── Doing things ──────────────────────────────────────────────────────
@@ -287,7 +300,7 @@ class Dashboard:
     def restart(self, sid):
         """Start restarting a listed service. False if a restart is already going on."""
         with self.lock:
-            if self.pending or sid in self.busy:
+            if self.pending or sid in self.busy or self.updating.running():
                 return False
             if sid == "dashboard":
                 self.pending = {"id": "dashboard", "at": int(time.time()), "boot": self.boot}
@@ -341,7 +354,7 @@ class Dashboard:
 
     def restart_pi(self):
         with self.lock:
-            if self.pending:
+            if self.pending or self.updating.running():
                 return False
             self.pending = {"id": "pi", "at": int(time.time()), "boot": self.boot}
             self.save()
@@ -352,6 +365,11 @@ class Dashboard:
         time.sleep(GOING_AWAY_AFTER)
         if not self.system.reboot():
             self._give_up("Tried to restart the Pi, it didn’t restart")
+
+    def start_update(self):
+        """True, False while something else is going on, or None when it couldn't be started."""
+        with self.lock:
+            return False if self.pending or self.busy else self.updating.start()
 
     def _give_up(self, what):
         with self.lock:
@@ -459,6 +477,9 @@ class Handler(BaseHTTPRequestHandler):
             self.started(self.dashboard.restart(sid))
         elif path == "/api/restart-pi":
             self.started(self.dashboard.restart_pi())
+        elif path == "/api/update":
+            started = self.dashboard.start_update()
+            self.send_json(503, {"ok": False}) if started is None else self.started(started)
         elif path == "/api/blocking":
             minutes = body.get("minutes")
             if type(minutes) is not int or minutes not in PAUSE_MINUTES:

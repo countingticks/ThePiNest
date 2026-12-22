@@ -5,6 +5,7 @@
 
 The password is "sample-password". Open http://localhost:5173/sample/<scenario> to change what the page shows:
 fine, home-down, unanswering, gave-up, starting, hot, problems, warnings, updates, no-pihole, pihole-setup, no-history,
+new-version (the update works), bad-version (it goes back), updating, updated, update-failed, update-interrupted,
 wont-start (restarts fail), lost (stops answering) and signed-out (ends every session).
 """
 
@@ -13,6 +14,7 @@ import math
 import os
 import random
 import tempfile
+import threading
 import time
 import uuid
 from http.server import ThreadingHTTPServer
@@ -21,11 +23,19 @@ from pathlib import Path
 import auth
 import server
 from pihole import PiholeError
+from updates import Updates
 
 GB = 1024 ** 3
+INSTALLED, NEWEST = "0.2.0", "0.3.0"
+STEPS = (("Download", 0, 2), ("New version", 9, 1), ("Programs", 14, 1), ("Encrypted DNS", 36, 1), ("Pi-hole", 41, 2), ("Web server", 77, 1),
+         ("Home page and dashboard", 82, 5), ("The Pi itself", 91, 1), ("Last checks", 95, 2))      # name, percent, seconds
+WENT_BACK = f"""{NEWEST} didn't work here, so {INSTALLED} is back and works as before.
+What went wrong: It's installed, but this doesn't answer yet: the home page's list.
+Look at: sudo journalctl -b -n 50 -u pinest-home -u pinest-dashboard -u pinest-watchdog -u caddy
+Try again later: sudo pinest update"""
 PASSWORD = "sample-password"
 SCENARIOS = {"fine", "home-down", "unanswering", "gave-up", "starting", "hot", "problems", "warnings", "updates", "no-pihole",
-             "pihole-setup", "no-history", "wont-start", "lost", "signed-out"}
+             "pihole-setup", "no-history", "new-version", "bad-version", "updating", "updated", "update-failed", "update-interrupted", "wont-start", "lost", "signed-out"}
 HOME_CRASH = """14:25:51 GET /api/services 200
 14:26:01 GET /api/services 200
 14:26:03 home.json changed, reading it again
@@ -44,10 +54,18 @@ class SampleSystem:
         self.boot = uuid.uuid4().hex
         self.away_until = 0.0
         self.after_away = None
+        self.installed, self.record, self.working = INSTALLED, {}, False
 
     def set(self, scenario):
         self.scenario = scenario
         self.states = {}
+        self.installed, self.working = NEWEST if scenario == "updated" else INSTALLED, scenario == "updating"
+        self.record = {}
+        ends = {"updating": {"state": "running", "step": "Pi-hole", "percent": 41}, "updated": {"state": "done", "percent": 100},
+                "update-failed": {"state": "failed", "back": True, "error": WENT_BACK},
+                "update-interrupted": {"state": "running", "step": "Pi-hole", "percent": 41}}
+        if scenario in ends:
+            self.note(**ends[scenario])
         if scenario in ("home-down", "wont-start"):
             self.states["pinest-home.service"] = "failed"
         if scenario == "problems":
@@ -84,7 +102,51 @@ class SampleSystem:
         return 12 if self.scenario == "updates" else 0
 
     def restart_needed(self):
-        return self.scenario == "updates"
+        return self.scenario in ("updates", "updated")
+
+    def version(self):
+        return self.installed
+
+    def newest_release(self):
+        return NEWEST if "version" in self.scenario or "update-" in self.scenario or self.scenario == "updating" else INSTALLED
+
+    def update_record(self):
+        return self.record
+
+    def pinest_at_work(self):
+        return self.working
+
+    def update_starting(self):
+        return self.working
+
+    def note(self, **more):
+        self.record = {"from": INSTALLED, "to": NEWEST, "step": None, "percent": 0, "back": False, "restart": False, "error": None,
+                       **more, "at": int(time.time())}
+
+    def start_update(self):
+        self.working = True
+        threading.Thread(target=self.update, daemon=True).start()
+        return True
+
+    def update(self):
+        time.sleep(1)
+        for name, percent, seconds in STEPS:
+            self.note(state="running", step=name, percent=percent)
+            if name == "Home page and dashboard":
+                self.installed = NEWEST
+                self.away(3)
+            time.sleep(seconds)
+            if name == "Last checks" and self.scenario == "bad-version":
+                self.note(state="running", step=f"Going back to {INSTALLED}", percent=None, back=True)
+                time.sleep(4)
+                self.installed = INSTALLED
+                self.away(3)
+                time.sleep(4)
+                self.note(state="failed", back=True, error=WENT_BACK)
+                self.working = False
+                return
+        self.note(state="done", percent=100)
+        self.working = False
 
     def units(self, names):
         now = int(time.time())
@@ -202,7 +264,9 @@ class SampleHandler(server.Handler):
             dash.history.samples.clear()
             if name != "no-history":
                 fill_history(dash.history)
-            dash.updates, dash.restart_needed = dash.system.updates_waiting(), dash.system.restart_needed()
+            dash.updates = dash.system.updates_waiting()
+            dash.updating = Updates(dash.system)
+            dash.updating.ask()
             save_watchdog(dash, name == "gave-up")
             dash.look()
             dash.look()

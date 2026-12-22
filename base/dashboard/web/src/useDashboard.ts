@@ -6,10 +6,12 @@ const POLL_MS = 5000;
 const POLL_BUSY_MS = 1500;
 
 /** How long an announced restart may take before the page calls it a lost connection. */
-const PATIENCE_MS = { pi: 5 * 60_000, dashboard: 60_000, web: 60_000 };
+const PATIENCE_MS = { pi: 5 * 60_000, dashboard: 60_000, web: 60_000, update: 10 * 60_000 };
 
 const goingAway = (s: Status): Exclude<Offline, "lost"> =>
   s.goingAway ?? (s.services.some((x) => x.id === "web" && x.state === "restarting") ? "web" : null);
+
+const updating = (s: Status) => s.update?.state === "running";
 
 /** Keeps the status fresh, notices when the Pi stops answering and reconnects by itself. */
 export function useDashboard(onSessionEnded: () => void) {
@@ -41,11 +43,13 @@ export function useDashboard(onSessionEnded: () => void) {
         if (!alive || mine !== latest) return;
         const before = last.current;
         const away = goingAway(next);
+        // Another version runs there now, and it has its own pages.
+        if (before?.update && next.update && before.update.version !== next.update.version) return location.reload();
         last.current = next;
         failures.current = { count: 0, since: 0 };
         setStatus(next);
         setOffline(away ?? (next.stale ? "lost" : null));
-        quick = !!away || next.services.some((s) => s.state === "restarting" || s.state === "starting");
+        quick = !!away || updating(next) || next.services.some((s) => s.state === "restarting" || s.state === "starting");
         if (before?.signedIn && !next.signedIn) onSessionEnded();
       } catch {
         if (!alive || mine !== latest) return;
@@ -53,7 +57,7 @@ export function useDashboard(onSessionEnded: () => void) {
         f.count++;
         f.since ||= Date.now();
         quick = true;
-        const away = last.current && goingAway(last.current);
+        const away = last.current && (goingAway(last.current) ?? (updating(last.current) ? "update" : null));
         // One missed answer happens on Wi-Fi. Two in a row mean something.
         if (away && Date.now() - f.since < PATIENCE_MS[away]) setOffline(away);
         else if (f.count >= 2) setOffline("lost");

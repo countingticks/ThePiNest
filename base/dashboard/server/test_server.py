@@ -18,6 +18,7 @@ import passwords
 import pi
 import sample
 import server
+import updates
 import watchdog
 from history import History
 from pihole import Pihole, PiholeError
@@ -25,7 +26,7 @@ from pihole import Pihole, PiholeError
 ORIGIN = "http://dashboard.home.internal"
 
 
-class Api(unittest.TestCase):
+class ApiCase(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
@@ -69,6 +70,8 @@ class Api(unittest.TestCase):
             time.sleep(0.05)
         self.fail("took too long")
 
+
+class Api(ApiCase):
     def test_signed_out_sees_no_private_things(self):
         code, body = self.call("GET", "/api/status")
         self.assertEqual(code, 200)
@@ -81,7 +84,7 @@ class Api(unittest.TestCase):
 
     def test_signed_out_can_do_nothing(self):
         self.assertEqual(self.call("GET", "/api/logs?service=home")[0], 401)
-        for path, body in (("/api/restart", {"service": "home"}), ("/api/restart-pi", {}), ("/api/blocking", {"minutes": 5}),
+        for path, body in (("/api/restart", {"service": "home"}), ("/api/restart-pi", {}), ("/api/blocking", {"minutes": 5}), ("/api/update", {}),
                            ("/api/sign-out", {}), ("/api/password", {"current": sample.PASSWORD, "new": "battery staple"})):
             self.assertEqual(self.call("POST", path, body)[0], 401, path)
         self.assertEqual(self.dash.busy, set())
@@ -128,6 +131,7 @@ class Api(unittest.TestCase):
         self.sign_in()
         for origin in (None, "null", "http://pihole.home.internal", "http://dashboard.home.internal.evil.example"):
             self.assertEqual(self.call("POST", "/api/restart-pi", Origin=origin)[0], 403, origin)
+            self.assertEqual(self.call("POST", "/api/update", Origin=origin)[0], 403, origin)
         self.assertEqual(self.call("POST", "/api/restart-pi", Content_Type="text/plain")[0], 400)
         self.assertIsNone(self.dash.pending)
 
@@ -229,6 +233,124 @@ class Api(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/status")[1]["actions"][0]["what"], "Gave up on the home page after 3 restarts")
         self.dash.watchdog_file.write_text("broken")
         self.assertFalse(home()["gaveUp"])
+
+
+class UpdateTest(ApiCase):
+    def setUp(self):
+        super().setUp()
+        self.system = self.dash.system
+        self.system.start_update = self.start_update
+        self.starts, self.unit_works = 0, True
+
+    def start_update(self, *args):
+        self.assertEqual(args, ())
+        self.starts += 1
+        return self.unit_works
+
+    def scenario(self, name):
+        self.system.set(name)
+        self.dash.updating = updates.Updates(self.system)
+        self.dash.updating.ask()
+
+    def update(self):
+        return self.call("GET", "/api/status")[1]["update"]
+
+    def test_everyone_sees_a_new_version_but_nothing_more(self):
+        self.assertIsNone(self.update()["available"])
+        for name, state in (("new-version", "idle"), ("update-failed", "idle"), ("update-interrupted", "idle"), ("updating", "running")):
+            self.scenario(name)
+            self.assertEqual(self.update(), {"version": "0.2.0", "available": "0.3.0", "state": state,
+                                             "notes": "https://github.com/countingticks/ThePiNest/releases/tag/v0.3.0"})
+
+    def test_starting_one(self):
+        self.sign_in()
+        self.assertEqual(self.call("POST", "/api/update")[0], 409, "there's nothing to install")
+        self.scenario("new-version")
+        body = {"version": "0.0.1", "url": "http://evil.example", "unit": "ssh.service", "options": ["--any-machine"]}
+        self.assertEqual(self.call("POST", "/api/update", body)[0], 202)      # start_update got none of it
+        for path, body in (("/api/update", {}), ("/api/restart-pi", {}), ("/api/restart", {"service": "home"})):
+            self.assertEqual(self.call("POST", path, body)[0], 409, path)
+        self.assertEqual((self.starts, self.update()["state"], self.update()["step"]), (1, "running", None))
+        self.system.working = True
+        self.system.note(state="running", step="Pi-hole", percent=41)
+        self.assertEqual((self.update()["step"], self.update()["percent"]), ("Pi-hole", 41))
+        self.system.installed = "0.3.0"
+        self.system.note(state="done", percent=100)
+        self.system.working = False
+        now = self.call("GET", "/api/status")[1]
+        self.assertEqual((now["update"]["state"], now["update"]["available"], now["actions"][0]["what"]), ("done", None, "Updated ThePiNest to 0.3.0"))
+
+    def test_one_that_never_shows_up(self):
+        self.sign_in()
+        self.scenario("new-version")
+        self.unit_works = False
+        self.assertEqual(self.call("POST", "/api/update")[0], 503)
+        self.assertEqual((self.update()["state"], self.update()["error"]), ("failed", None))
+        self.unit_works = True
+        self.assertEqual(self.call("POST", "/api/update")[0], 202)
+        self.dash.updating.asked -= updates.START_TIME + 1
+        self.system.working = True      # the unit runs, but hasn't said anything yet
+        self.assertEqual(self.update()["state"], "running")
+        self.system.working = False
+        self.assertEqual(self.update()["state"], "failed")
+        self.system.note(state="done")       # later, in a terminal
+        self.system.installed = "0.3.0"
+        self.assertEqual(self.update()["state"], "done")
+
+    def test_after_one_that_failed_or_was_interrupted(self):
+        self.sign_in()
+        self.scenario("update-failed")
+        now = self.update()
+        self.assertEqual((now["state"], now["back"]), ("failed", True))
+        self.assertIn("0.2.0 is back", now["error"])
+        self.assertNotIn("sudo pinest update", now["error"])
+        self.assertEqual(self.dash.status(True)["actions"][0]["what"], "Tried to update ThePiNest to 0.3.0, 0.2.0 is back")
+        self.dash.updating.newest = "0.3.1"      # not worth mentioning any more
+        self.assertEqual((self.update()["state"], self.update()["available"]), ("idle", "0.3.1"))
+        self.scenario("update-interrupted")
+        self.assertEqual(self.update()["state"], "interrupted")
+        self.dash.updating.newest = None         # it can be finished without GitHub
+        self.assertEqual(self.call("POST", "/api/update")[0], 202)
+
+    def test_a_result_is_old_after_a_day(self):
+        self.sign_in()
+        self.scenario("updated")
+        self.assertEqual(self.update()["state"], "done")
+        self.system.record["at"] -= 25 * 3600
+        self.assertEqual(self.update()["state"], "idle")
+
+    def test_github_is_asked_once_a_day(self):
+        answers = ["0.3.0", None, "0.4.0"]
+        self.system.newest_release = lambda: answers.pop(0)
+        checks = updates.Updates(self.system)
+        self.assertTrue(checks.ask())
+        checks = updates.Updates(self.system, json.loads(json.dumps(checks.to_save())))      # the dashboard restarted
+        self.assertFalse(checks.ask())
+        with mock.patch("time.time", return_value=time.time() + updates.ASK_EVERY):
+            self.assertTrue(checks.ask())
+            self.assertEqual(checks.newest, "0.3.0", "no answer changes nothing")
+            self.assertFalse(checks.ask())
+        with mock.patch("time.time", return_value=time.time() - 30 * 24 * 3600):
+            self.assertTrue(checks.ask(), "the clock was wrong before")
+        self.assertEqual(checks.newest, "0.4.0")
+        for saved in (None, [], {"newest": "<b>"}, {"newest": 5}):
+            self.assertIsNone(updates.Updates(self.system, saved).newest)
+
+    def test_what_github_says(self):
+        for body, version in ((b'{"tag_name": "v1.2.3"}', "1.2.3"), (b'{"tag_name": "v1.2.3/../x"}', None), (b"[]", None), (b"<html>", None)):
+            with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(body)):
+                self.assertEqual(updates.newest_release(), version)
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("no internet")):
+            self.assertIsNone(updates.newest_release())
+
+    def test_files(self):
+        self.assertRegex(updates.installed_version(), r"^\d+\.\d+\.\d+$")
+        file = Path(self.folder.name) / "record"
+        self.assertIsNone(updates.installed_version(file))
+        self.assertEqual(updates.read_record(file), {})
+        for text, good in (("{", False), ("[]", False), ('{"state": "done"}', False), ('{"state": "done", "at": 5}', True)):
+            file.write_text(text)
+            self.assertEqual(bool(updates.read_record(file)), good)
 
 
 class WatchdogTest(unittest.TestCase):

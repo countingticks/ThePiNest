@@ -13,6 +13,9 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import updates
+
+UPDATE_UNIT = "pinest-update.service"
 CHECK_TIMEOUT = 3.0  # seconds before a service counts as not answering
 
 
@@ -117,6 +120,7 @@ def dns_answers(host, port, timeout):
 
 class Pi:
     def __init__(self):
+        self._version = updates.installed_version()
         self._cpu = self._cpu_times()
         self._pwm = self._find_fan("pwm1")
         self._fan = self._find_fan("fan1_input")
@@ -229,6 +233,30 @@ class Pi:
         ok, _, err = _run(args, 90)
         if not ok:
             print(f"restart {unit} failed: {err.strip()}", flush=True)
+        return ok
+
+    # Updates of ThePiNest, see updates.py
+
+    def version(self):
+        return self._version
+
+    def newest_release(self):
+        return updates.newest_release()
+
+    def update_record(self):
+        return updates.read_record()
+
+    def pinest_at_work(self):
+        return updates.at_work()
+
+    def update_starting(self):
+        return (self.units([UPDATE_UNIT]) or {}).get(UPDATE_UNIT, ("missing", None))[0] in ("starting", "running")
+
+    def start_update(self):
+        """Always this unit and never a word more. The polkit rule allows nothing else."""
+        ok, _, err = _run(["systemctl", "--no-ask-password", "--no-block", "start", UPDATE_UNIT], 30)
+        if not ok:
+            print(f"start {UPDATE_UNIT} failed: {err.strip()}", flush=True)
         return ok
 
     def reboot(self):

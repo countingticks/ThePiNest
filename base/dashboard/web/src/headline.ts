@@ -11,6 +11,7 @@ const OFFLINE: Record<NonNullable<Offline>, Headline> = {
   pi: { title: "The Pi is restarting", under: "This takes a minute or two. The page reconnects by itself." },
   dashboard: { title: "The dashboard is restarting", under: "The page reconnects by itself in a few seconds." },
   web: { title: "The web server is restarting", under: "The page reconnects by itself in a few seconds." },
+  update: { title: "Updating ThePiNest", under: "The page reconnects by itself." },
   lost: { title: "Connection lost", under: "The Pi or its web server isn’t answering. The page reconnects by itself." },
 };
 
@@ -68,6 +69,9 @@ function describe(alert: Alert, readings: Readings): Problem {
 export function headline(status: Status | null, offline: Offline): Headline | null {
   if (offline) return OFFLINE[offline];
   if (!status) return null;
+  if (status.update?.state === "running") {
+    return { title: "Updating ThePiNest", under: "Websites and these pages may not load for a moment." };
+  }
 
   const problems: Problem[] = status.services.filter(isBroken).map((s) =>
     s.state === "unanswering"

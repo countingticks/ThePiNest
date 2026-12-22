@@ -1,0 +1,12 @@
+format = 1
+id = "my-app"
+name = "My app"
+description = "Say here what it does."
+version = "1.0.0"
+start = "server/server.py"
+# To share it, these two too, and the text of the license in a file called LICENSE:
+# author = "Your name"
+# license = "MIT"
+
+[web]
+files = "web"

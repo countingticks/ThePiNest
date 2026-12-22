@@ -8,9 +8,12 @@
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
   sudo pinest uninstall          removes ThePiNest and everything it installed
   pinest apps                    shows the apps you have, and the ones you can install
-  sudo pinest install APP        installs an app, or its newer version. APP is its name, or a folder with your own
+  sudo pinest install APP        installs an app, or its newer version. APP is its name, or your own folder or file
   sudo pinest address APP NEW    gives an app another web address
   sudo pinest remove APP         removes an app. It asks whether what you saved in it goes too
+  pinest new FOLDER              on your computer: starts an app of your own. With --react for a page with React
+  pinest try FOLDER              on your computer: runs an app, so you can use it in your browser
+  pinest pack FOLDER             on your computer: makes one file of an app, to install on the Pi
   pinest check FOLDER            says whether the app in a folder is right
   sudo pinest password admin     sets one password for the dashboard and Pi-hole's page
   sudo pinest password pihole    gives the dashboard Pi-hole's app password
@@ -23,7 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, apart, apps, dns, network, setup, store, terminal
+from . import VERSION, apart, apps, dns, network, setup, store, terminal, writing
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
@@ -78,6 +81,13 @@ def main(args):
                 return need_root() or change_address(installer(), name, address)
             case ["remove", name] | ["remove", name, "--yes"]:
                 return need_root() or remove_app(installer(), name, "--yes" in args)
+            case ["new", folder] | ["new", folder, "--react"] | ["new", "--react", folder]:
+                return new_app(folder, "--react" in args)
+            case ["try", folder]:
+                writing.try_out(folder, show)
+                return 0
+            case ["pack", folder]:
+                return pack_app(folder)
             case ["check", folder]:
                 return check_app(folder)
             case ["password", ("admin" | "pihole") as which]:
@@ -291,9 +301,9 @@ def changer(installer):
 
 def install_app(installer, what, address=None, sure=False):
     change, settings, machine = changer(installer), installer.settings, installer.m
-    own = "/" in what or what.startswith(".")
+    own = "/" in what or what.startswith(".") or what.endswith(".tar.gz")
     if own:
-        files, came_from, listed = apps.read_folder(what), apps.OWN, []
+        files, came_from, listed = store.unpack_file(what) if what.endswith(".tar.gz") else apps.read_folder(what), apps.OWN, []
         try:
             listed = store.listed(timeout=5)
         except apps.AppError:
@@ -386,6 +396,18 @@ def remove_app(installer, name, sure):
         raise setup.Stopped("Stopped. Nothing was changed.")
     work(installer, apps.in_words(lambda: change.remove(name, data)), "Removing", installer.STEPS)
     show(f"\nDone. {called} is gone." + (f" What you saved in it is still there, for when you install it again: {apps.DATA}/{name}" if saved and not data else ""))
+    return 0
+
+
+def new_app(folder, react):
+    writing.new(folder, react)
+    show(f"Done. Your app is in {folder}, and it already works. To try it: python -m pinest try {folder}\nHow everything works is in docs/apps.md.")
+    return 0
+
+
+def pack_app(folder):
+    app, path = writing.pack(folder)
+    show(f"Done. {app.name} {app.version} is in {path}. Copy that file to the Pi, and there run: sudo pinest install ./{path.name}")
     return 0
 
 

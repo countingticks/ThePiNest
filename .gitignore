@@ -6,6 +6,8 @@ AGENTS.md
 node_modules/
 dist/
 /out/
+# what an app saves while someone tries it
+.data/
 __pycache__/
 *.tsbuildinfo
 *.tar.gz

@@ -86,6 +86,18 @@ def unpack(data):
     return files
 
 
+def unpack_file(path):
+    """One that "pinest pack" made."""
+    try:
+        with open(path, "rb") as file:
+            data = file.read(MAX_ARCHIVE + 1)
+    except OSError as exc:
+        raise AppError(f"{path} can't be read: {exc.strerror}") from None
+    if len(data) > MAX_ARCHIVE:
+        raise AppError("It's too big for an app.")
+    return unpack(data)
+
+
 def pack(files):
     """The same files always give the same archive."""
     out = io.BytesIO()

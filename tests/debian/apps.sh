@@ -1,4 +1,4 @@
-# Two parts of inside.sh. apps: the real notes, from a list of our own, and newer versions. hostile: an app that tries to get out.
+# Three parts of inside.sh. every: each app in the repository, and the ones that "pinest new" makes. apps: the real notes, from a list of our own, and newer versions. hostile: an app that tries to get out.
 echo "=== Apps"
 python3 -m http.server 9099 --bind 127.0.0.1 --directory /release/apps > /dev/null 2>&1 & server=$!
 trap 'kill $server' EXIT
@@ -10,9 +10,39 @@ at() { curl -s --max-time 20 --resolve "$1.$domain:80:127.0.0.1" "http://$1.$dom
 until_at() { for _ in {1..60}; do at "$1" "$2" | grep -q "$3" && return; sleep 0.25; done; return 1; }
 listed() { curl -s --resolve "$domain:80:127.0.0.1" "http://$domain/api/services" | python3 -c 'import json,sys; print({s["id"]: s["status"] for s in json.load(sys.stdin)["services"]}.get(sys.argv[1]))' "$1"; }
 until_listed() { for _ in {1..30}; do is "$(listed "$1")" "$2" && return; sleep 0.5; done; return 1; }
+until_answers() { for _ in {1..60}; do curl -s --max-time 5 -o /dev/null --unix-socket "/run/pinest-apps/$1.sock" http://app/ && return; sleep 0.25; done; return 1; }
 install() { pinest install "$@" --yes --any-machine > out.txt 2>&1; }
 
-if [ "$part" = hostile ]; then
+if [ "$part" = every ]; then
+try_app() {      # what to install, and its id. Installing already fails when it doesn't start
+  if install "$1"; then echo "ok    $2: starts in its box"; else echo "FAIL  $2: starts in its box"; cat out.txt; failed=1; return; fi
+  address="$(sed -n "/^\[apps.$2\]/,/^\[/s/^address = \"\(.*\)\".*/\1/p" /etc/pinest/pinest.toml)"
+  code="$(at "$address" / -o /dev/null -w '%{http_code}')"
+  ok "$2: its address answers ($code)" test "$code" -lt 500 -a "$code" -ge 200
+  ok "$2: up on the home page" until_listed "$2" up
+  ok "$2: starts again" systemctl restart "pinest-app-$2"
+  ok "$2: and answers again" until_answers "$2"
+}
+gone() { pinest remove "$1" --yes --any-machine > /dev/null; }
+for name in $(python3 -c 'import json; print(*[a["id"] for a in json.load(open("/release/apps/apps.json"))["apps"]])'); do try_app "$name" "$name"; gone "$name"; done
+for folder in /release/made/*/; do
+  [ -d "$folder" ] || { echo "FAIL  there's nothing in out/made"; failed=1; break; }
+  name="$(basename "$folder")"
+  try_app "$folder" "$name"
+  ok "$name: saves something" is "$(at "$name" /api/items -H "Origin: http://$name.$domain" -d '{"text": "Milk"}' -o /dev/null -w '%{http_code}')" 201
+  systemctl restart "pinest-app-$name"; until_answers "$name" || true
+  ok "$name: still has it after a restart" until_at "$name" /api/items Milk
+  ok "$name: nobody else's page may change it" is "$(at "$name" /api/items -H "Origin: http://elsewhere" -d '{"text": "Milk"}' -o /dev/null -w '%{http_code}')" 400
+done
+python3 - <<'PY'
+import sys; sys.path.insert(0, "/opt/pinest")
+from pathlib import Path
+from pinest import apps, store
+Path("plain-1.0.0.tar.gz").write_bytes(store.pack(apps.read_folder("/release/made/plain")))
+PY
+ok "a packed one can be installed too" install plain-1.0.0.tar.gz
+works "with these apps"
+elif [ "$part" = hostile ]; then
 install notes || cat out.txt      # something to look for
 cp -R /test/hostile . && ok "pinest check" pinest check hostile
 install ./hostile || cat out.txt

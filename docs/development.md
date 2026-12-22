@@ -8,13 +8,14 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `writing.py` is for people who write an app: `new`, `try` and `pack`. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide (`install.md`), and this page. Its pictures aren't in the download. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
 | `apps/` | Apps that anyone can install, each in its own folder. They aren't in the release download. How to write one is in `docs/apps.md` |
+| `templates/` | The two apps that `pinest new` copies. They aren't in the release download either |
 | `tests/` | Tests for `pinest/`. `tests/debian` installs and updates a release in a clean Debian, and has an app that tries to break out |
-| `tools/` | `package.sh` makes the release download, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
+| `tools/` | `package.sh` makes the release download, `build_apps.py` builds their pages in a closed container, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
 | `.github/workflows` | The same checks on GitHub for every push, the release, and publishing the apps |
 | `base/home`, `base/dashboard` | `server/` is a Python API on localhost, `web/` is the page |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
@@ -51,6 +52,7 @@ npm --prefix base/home/web ci                      # exact packages; the same fo
 npm --prefix base/home/web run build               # type-checks and writes web/dist; the same for base/dashboard/web
 python base/dashboard/server/sample.py             # the dashboard's API with made-up data, then:
 npm --prefix base/dashboard/web run dev
+python tools/build_apps.py                         # the pages of apps that need it, with Docker or Podman
 python tools/package_apps.py                       # out/apps: every app, packed, and the list
 tools/package.sh                                   # out/thepinest.tar.gz, from the last commit and the built pages
 sudo tests/debian/run.sh out/thepinest.tar.gz      # installs, updates and removes it in a clean Debian, on Debian or Ubuntu
@@ -66,9 +68,22 @@ sudo tests/debian/run.sh out/thepinest.tar.gz      # installs, updates and remov
 `thepinest.tar.gz` and `thepinest.tar.gz.sha256`, and the folder `thepinest` in it: installed versions look for those. An installed version also starts
 the new one with `pinest update --finish` and reads what it says, so the lines that `finish()` in `update.py` prints have to stay the same.
 
-**Apps** have nothing to do with that. After a change in `apps/`, with a higher `version` in its `app.toml`, start the workflow "Publish apps" on `main`. It runs all
-checks and then replaces the list in the release called `apps`. It refuses while the demo `apps/notes` is there. Everyone can install them right away, so read what you publish. That release has to stay a pre-release:
-otherwise `pinest update` would take it for the newest ThePiNest.
+## Accepting an app
+
+Merging is all there is to do. The workflow "Publish apps" then runs every check again and replaces the list in the release called `apps`, so everyone can install it a few
+minutes later. Before you merge:
+
+1. The pull request only changes `apps/<id>/`. If it touches anything else, such as `tools/` or `.github/`, don't trust its green checks.
+2. The checks are green. For someone's first pull request, GitHub asks you to start them.
+3. Read all of its code. The box keeps an app away from the Pi and the network, but it can't see whether a page pretends to be a sign-in page or sends people to another website.
+
+- **To take one out:** delete its folder and merge that. Nobody can install it any more, but it stays where it's already installed.
+- A version that's out never changes. A change needs a higher `version`, and the checks insist on it.
+- The demo `apps/notes` never gets into the list, see `DEMOS` in `package_apps.py`.
+- If publishing fails, GitHub sends you a mail, and the list stays as it was. When the reason was only a bad connection, start the workflow again.
+- The release called `apps` has to stay a pre-release: otherwise `pinest update` would take it for the newest ThePiNest.
+
+## Going back to an older release
 
 When a release doesn't work somewhere, the version before it comes back and applies the settings its own way. So it has to understand what the new one left:
 
@@ -96,6 +111,7 @@ When a release doesn't work somewhere, the version before it comes back and appl
   that the dashboard's user can write.
 - An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
   Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.
+- Code from an app or its packages only runs in its box, or in the container of `build_apps.py`. Never in a job that may write to the repository.
 - Whatever goes wrong with an app is a note. It never stops `apply`, an update or the base.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.

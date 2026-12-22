@@ -3,7 +3,36 @@
 An app is a folder with a small Python program and, if you like, a page. ThePiNest does the rest: the web address, a place on the home page and the dashboard, starting
 it with the Pi, restarting it when it's stuck, and keeping it away from everything else.
 
-`apps/notes` is a demo to copy from. It isn't published, and it will go once there are real apps. **The format can still change until apps have been out for a while.** Then this page says so.
+**The format can still change until apps have been out for a while.** Then this page says so.
+
+## Start
+
+You need Python 3.11 or newer, and for a page with React also [Node.js](https://nodejs.org). Then get a copy of this repository, and in its folder run:
+
+```
+python -m pinest new apps/todo
+python -m pinest try apps/todo
+```
+
+The first command makes a small app that already works: a list that everyone at home shares. The second one runs it at `http://localhost:8400`. Change its files and
+reload the page. When you change the program, it starts again by itself.
+
+For a page with React, use `python -m pinest new apps/todo --react`. `try` then also says which command shows your changes while you type.
+
+`try` runs the app without the closed box it has on the Pi. So only use it for code that you trust, and test on the Pi before you share something.
+
+## What to build it with
+
+| Part | What to use |
+|---|---|
+| The program | Python with its standard library, nothing else. Every package would be more code from strangers that someone has to read |
+| What it saves | SQLite, which is part of Python |
+| The page | Anything that ends up as HTML, CSS and JavaScript files. **Plain files** are enough for something small. For more, `--react` gives you Vite, React, TypeScript and Tailwind |
+| Between them | `fetch("/api/...")` with JSON. To see what others changed, ask again every few seconds |
+
+To use [shadcn/ui](https://ui.shadcn.com) in the React version, run `npx shadcn@latest init` in `web`. Vue, Svelte and others work too, as long as `npm run build` makes the page.
+
+`apps/notes` is another small one to read. It's a demo, so it can't be installed from the list.
 
 ## The folder
 
@@ -11,7 +40,7 @@ it with the Pi, restarting it when it's stuck, and keeping it away from everythi
 todo/
 ├── app.toml       what it is
 ├── server/        the program
-├── web/           the page, if it has one
+├── web/           the page, if it has one. With React, its source, and what's built from it in web/dist
 ├── LICENSE        only needed to share it
 ├── README.md      optional
 └── tests/         optional, stays on your computer
@@ -45,7 +74,7 @@ files = "web"
 | `restart` | Optional: what a restart means for people, shown before they confirm it |
 | `author`, `license` | Needed to share it |
 | `source` | Optional: a link to its own page, with `https://` |
-| `[web] files` | The folder of the page, `web` or one inside it such as `web/dist`. It needs an `index.html` |
+| `[web] files` | The folder of the finished page, `web` or one inside it such as `web/dist`. It needs an `index.html` |
 
 There's no port to choose, and nothing to register anywhere.
 
@@ -79,24 +108,16 @@ Every app runs in a closed box, whoever wrote it. This isn't something you can t
 
 If your app needs something that isn't possible, open an issue. It could become a permission that people see before they install an app.
 
-## Trying it
-
-On your computer, from a copy of this repository:
+## On your own Pi
 
 ```
-python -m pinest check path/to/todo
+python -m pinest pack apps/todo
+scp todo-1.0.0.tar.gz pi@192.168.1.50:
+ssh -t pi@192.168.1.50 sudo pinest install ./todo-1.0.0.tar.gz
 ```
 
-It says everything that's wrong at once. To run the program itself, set `PORT` and `DATA`. Its page needs the Pi, because Caddy serves it.
-
-Then copy the folder to the Pi and install it from there:
-
-```
-scp -r todo pi@192.168.1.50:
-ssh -t pi@192.168.1.50 sudo pinest install ./todo
-```
-
-The same two commands install your next version. Nobody has to approve an app that you only use yourself.
+`pack` builds the page if that's needed, says everything that's wrong at once, and makes one file with only what the Pi needs. For the next version, make `version` higher and
+do the same again. Nobody has to approve an app that you only use yourself.
 
 | Command | What it does |
 |---|---|
@@ -107,5 +128,13 @@ The same two commands install your next version. Nobody has to approve an app th
 
 ## Sharing it
 
-Make a pull request that only adds `apps/todo/`, with `author`, `license` and a `LICENSE` file. GitHub checks it by itself, and then someone reads all of it. So keep it
-readable: no minified or packed files without their source. After it's accepted, everyone can install it with `sudo pinest install todo`.
+1. Add `author` and `license` to `app.toml`, and the text of the license as `LICENSE`.
+2. Make a pull request that only changes `apps/todo/`. For a new version of it too, with a higher `version`.
+3. GitHub builds the page from your source, installs the app in its closed box, and says whether it works. If something's wrong, change it in the same pull request.
+4. Someone reads the code and accepts it. **That's all:** GitHub publishes it by itself, and some minutes later everyone can run `sudo pinest install todo`.
+
+Don't add `web/dist` or `node_modules` to the pull request. Git leaves them out by itself. What people get is always built from the source that was read, so:
+
+- Add `package-lock.json`. All packages have to come from npm, and `npm run build` has to work without the internet and without scripts that packages run when they're installed.
+- Keep it readable: no minified or packed files without their source, and as few packages as you can.
+- Say in the pull request what the app does and, for a new version, what's new.

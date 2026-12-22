@@ -76,7 +76,7 @@ blocklists = [
 
 Lists you add on Pi-hole's own page work too, and stay when you change these. But only the ones in this file come back after a new installation.
 
-To work on it yourself, see [Working on ThePiNest](docs/development.md).
+To write an app for it, see [Writing an app](docs/apps.md). Apps come with version 0.3.0. To work on it yourself, see [Working on ThePiNest](docs/development.md).
 
 ## Built on the work of others
 

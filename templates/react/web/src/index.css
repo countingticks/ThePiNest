@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-page: #141413;
+  --color-ink: #faf9f5;
+  --color-quiet: #b0aea5;
+  --color-line: rgb(250 249 245 / 0.2);
+  --color-field: #262624;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-page text-ink;
+}

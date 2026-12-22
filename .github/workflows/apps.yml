@@ -1,7 +1,10 @@
-# Puts the apps from apps/ where "pinest install" finds them. Only started by hand, on main, because everyone can install them right away.
+# Puts the apps from apps/ where "pinest install" finds them, by itself after every merge that changes one. So merging an app is saying yes to it.
 name: Publish apps
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["apps/**"]
+  workflow_dispatch:      # to try again
 
 permissions:
   contents: read
@@ -21,21 +24,29 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write      # to change the release called "apps"
+      contents: write      # to change the release called "apps". Nothing from an app runs in this job
       actions: read        # to get what was checked
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: gh run download ${{ github.run_id }} --name thepinest --dir out
-      - name: Is the demo still there?
-        run: |
-          ! ls out/apps/notes-*.tar.gz 2> /dev/null || { echo "::error::apps/notes is only a demo. Take it out before publishing."; exit 1; }
       - name: The release, if it isn't there yet
         # A pre-release, so "pinest update" never takes it for a new ThePiNest.
         run: |
           gh release view apps > /dev/null 2>&1 || gh release create apps --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Apps" --notes "The apps for ThePiNest. To see them on the Pi: pinest apps"
+      - name: What's new since the last time
+        run: |
+          mkdir before
+          echo '{"format": 1, "apps": []}' > before/apps.json
+          names="$(gh release view apps --json assets --jq '.assets[].name')"
+          if grep -qx apps.json <<< "$names"; then gh release download apps --pattern apps.json --dir before --clobber; fi
+          python3 tools/package_apps.py --publish before/apps.json
       # The list goes last, so it never names something that isn't there. Older files stay, for a Pi that still has the list before this one.
-      - run: gh release upload apps out/apps/*.tar.gz --clobber
-      - run: gh release upload apps out/apps/apps.json --clobber
+      - run: |
+          for file in out/publish/*.tar.gz; do [ ! -e "$file" ] || gh release upload apps "$file" --clobber; done
+          gh release upload apps out/publish/apps.json --clobber

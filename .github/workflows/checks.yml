@@ -1,0 +1,62 @@
+# The tests, both pages, and a real installation of the download. The release uses the same ones.
+name: Checks
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"      # every week too, because Pi-hole's installer can change
+
+permissions:
+  contents: read
+  actions: read      # to pass the download from one job to the next
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"      # as in Debian 13
+      - run: python -m unittest discover tests -t .
+      - run: python -m unittest
+        working-directory: base/dashboard/server
+      - run: python -m unittest
+        working-directory: base/home/server
+
+  download:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build both pages
+        run: |
+          for page in home dashboard; do
+            npm --prefix base/$page/web ci
+            npm --prefix base/$page/web run build
+          done
+      - run: tools/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thepinest
+          path: out/thepinest.tar.gz*
+          if-no-files-found: error
+
+  install:
+    needs: download
+    runs-on: ubuntu-24.04-arm      # the same kind of processor as the Pi
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: gh run download ${{ github.run_id }} --name thepinest --dir out
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q debootstrap debian-archive-keyring systemd-container
+      - run: sudo tests/debian/run.sh out/thepinest.tar.gz

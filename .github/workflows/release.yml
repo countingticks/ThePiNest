@@ -1,0 +1,37 @@
+# A tag such as v0.1.0 makes a release, after all checks have passed with exactly that download.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+      actions: read
+
+  release:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write      # to make the release
+      actions: read        # to get the download that was checked
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: gh run download ${{ github.run_id }} --name thepinest --dir out
+      - name: Is it complete, and does the number match the tag?
+        run: |
+          cd out
+          sha256sum -c thepinest.tar.gz.sha256
+          tar -xzOf thepinest.tar.gz thepinest/pinest/__init__.py | grep -qF "VERSION = \"${TAG#v}\"" \
+            || { echo "::error::VERSION in pinest/__init__.py isn't ${TAG#v}"; exit 1; }
+      # Someone still has to press Publish, so nobody gets it by accident.
+      - run: gh release create "$TAG" out/thepinest.tar.gz out/thepinest.tar.gz.sha256 --draft --verify-tag --title "ThePiNest ${TAG#v}" --generate-notes

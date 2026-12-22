@@ -1,0 +1,46 @@
+#!/bin/bash
+# Tests a release download in a clean Debian 13 with its own network: install, update, undo, uninstall.
+#   sudo tests/debian/run.sh out/thepinest.tar.gz      on Debian or Ubuntu, with debootstrap and systemd-container
+# It has two parts, update and interrupted, which run at the same time in a Debian of their own. To run one, add its name.
+# CLEAN: where the clean Debian is kept for the next time. The test runs in a copy that's thrown away.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
+here="$(cd "$(dirname "$0")" && pwd)"
+archive="$(realpath "$1")"
+clean="${CLEAN:-/var/tmp/pinest-debian}"
+
+if [ ! -d "$clean" ]; then
+  debootstrap --variant=minbase --include=systemd,systemd-sysv,dbus,python3,iproute2,curl,ca-certificates,bind9-dnsutils,cron,procps,sudo \
+    trixie "$clean.new" http://deb.debian.org/debian > /dev/null
+  mv "$clean.new" "$clean"
+fi
+
+if [ -z "${2:-}" ]; then
+  logs="$(mktemp -d)"; trap 'rm -rf "$logs"' EXIT
+  CLEAN="$clean" bash "$0" "$archive" update > "$logs/update" 2>&1 & first=$!
+  CLEAN="$clean" bash "$0" "$archive" interrupted > "$logs/interrupted" 2>&1 & second=$!
+  failed=0
+  wait $first || failed=1
+  wait $second || failed=1
+  cat "$logs/update" "$logs/interrupted"
+  exit $failed
+fi
+part="$2"
+case "$part" in update) net=10.77.1 ;; interrupted) net=10.77.2 ;; *) echo "There's no part called $part."; exit 1 ;; esac
+machine="pinest-$part" card="ve-${net##*.}-pinest"
+
+systemctl stop "$machine" 2>/dev/null || true
+systemd-run -q --unit="$machine" --collect systemd-nspawn -q --boot --ephemeral -D "$clean" -M "$machine" \
+  --network-veth-extra=$card:eth0 --bind-ro="$here:/test" --bind-ro="$(dirname "$archive"):/release" --resolv-conf=off
+trap 'systemctl stop "$machine"' EXIT
+for _ in {1..60}; do ip link show $card >/dev/null 2>&1 && systemctl -M "$machine" is-active -q dbus 2>/dev/null && break; sleep 0.5; done
+ip addr add $net.1/24 dev $card; ip link set $card up
+sysctl -q net.ipv4.ip_forward=1
+rule() { iptables -t "$1" -C "${@:2}" 2>/dev/null || iptables -t "$1" -I "${@:2}"; }
+rule nat POSTROUTING -s $net.0/24 -j MASQUERADE
+rule filter FORWARD -s $net.0/24 -j ACCEPT      # Docker, on GitHub's machines, drops these otherwise
+rule filter FORWARD -d $net.0/24 -j ACCEPT
+
+inside() { systemd-run -M "$machine" -q --pipe --wait --setenv=HOME=/root --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
+inside bash -c "ip addr add $net.2/24 dev eth0; ip link set eth0 up; ip route add default via $net.1; echo nameserver 8.8.8.8 > /etc/resolv.conf"
+inside bash /test/inside.sh "/release/$(basename "$archive")" "$part" "$net"

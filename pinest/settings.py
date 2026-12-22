@@ -157,7 +157,9 @@ def render(settings):
         found = re.match(r"(\w+) = (.*?)(\s+#.*)?$", line)
         if found:
             comment = found[3] or ""
-            line = f"{found[1]} = {_toml(values.pop(found[1]))}".ljust(len(line) - len(comment.lstrip())) + comment.lstrip()
+            line = f"{found[1]} = {_toml(values.pop(found[1]))}"
+            if comment:
+                line = line.ljust(found.start(3) + len(comment) - len(comment.lstrip()) - 2) + "  " + comment.lstrip()
         lines.append(line.rstrip())
     assert not values, f"not in the example: {values}"
     for link in settings.links:

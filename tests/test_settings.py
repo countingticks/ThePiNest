@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from pinest.settings import Settings, SettingsError, load, parse
+from pinest.settings import Settings, SettingsError, load, parse, render
 
 NETWORK = '[network]\nip = "10.1.2.3"\ninterface = "wlan0"\nrouter = "10.1.2.1"\n'
 
@@ -15,6 +15,11 @@ class SettingsTest(unittest.TestCase):
     def test_example_file_shows_the_defaults(self):
         example = load(Path(__file__).parent.parent / "pinest" / "pinest.example.toml")
         self.assertEqual(example, Settings(ip="192.168.1.50", interface="eth0", router="192.168.1.1"))
+
+    def test_a_long_value_stays_apart_from_its_explanation(self):
+        text = render(parse(NETWORK + 'domain = "a-much-longer-name.example.com"\n'))
+        self.assertIn('domain = "a-much-longer-name.example.com"  # pages', text)
+        self.assertEqual(render(parse(text)), text)
 
     def test_only_the_network_is_required(self):
         self.assertEqual(parse(NETWORK), Settings(ip="10.1.2.3", interface="wlan0", router="10.1.2.1"))

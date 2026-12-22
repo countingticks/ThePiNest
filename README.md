@@ -78,10 +78,22 @@ Lists you add on Pi-hole's own page work too, and stay when you change these. Bu
 
 To work on it yourself, see [Working on ThePiNest](docs/development.md).
 
+## Built on the work of others
+
+ThePiNest installs and connects these projects. They do the real work, and it wouldn't exist without them:
+
+- **[Pi-hole](https://pi-hole.net)** blocks the ads. It's installed with its own official installer and isn't modified, so you update it as usual. If you like
+  it, [support its developers](https://pi-hole.net/donate/).
+- **[Unbound](https://nlnetlabs.nl/projects/unbound/)**, by NLnet Labs, encrypts the lookups.
+- **[Caddy](https://caddyserver.com)** serves the pages.
+- **[StevenBlack's hosts](https://github.com/StevenBlack/hosts)** is the standard blocklist, and the stronger choice adds
+  **[HaGeZi's Multi PRO](https://github.com/hagezi/dns-blocklists)**.
+
 ## License
 
 [MIT](LICENSE). Pi-hole, Unbound and Caddy are installed from their own sources and keep their own licenses. The built pages contain fonts (Geist and
 Source Serif 4, under the SIL Open Font License) and other packages. Their licenses are in the download, in `licenses.md` next to each page, and on
 your Pi at `http://home.internal/licenses.md`.
 
-Raspberry Pi is a trademark of Raspberry Pi Ltd. This project isn't affiliated with Raspberry Pi Ltd or Pi-hole.
+Pi-hole® is a registered trademark of Pi-hole, LLC. Raspberry Pi is a trademark of Raspberry Pi Ltd. ThePiNest is an independent project: it isn't made,
+sponsored or approved by them, or by any other project named here.

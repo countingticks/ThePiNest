@@ -56,6 +56,7 @@ npm --prefix base/dashboard/web run dev
 - Commands print through `show` and `fail` and ask through `asker()`, so they look the same everywhere and still work in a plain terminal.
 - Change files only through `Machine.manage`, which remembers what was there.
 - Pi-hole's own files and pages are never changed, so it can be updated at any time. Use its command and its API, and accept only the answers we know.
+- `blocklists` go through Pi-hole's API. Only lists that `pinest` added are ever removed, and someone's own Pi-hole doesn't get the default one.
 - Change Pi-hole's settings only through `write_pihole`, which stops Pi-hole meanwhile. Otherwise a restart can hang for a minute.
 - `doctor` never changes anything, and its report can be shared: no passwords, MAC addresses or names someone looked up.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.

@@ -9,17 +9,21 @@ import json
 import re
 import secrets
 import shutil
+import sqlite3
 import tempfile
 import time
 import tomllib
 import urllib.error
 import urllib.request
+from contextlib import closing, contextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from . import dns as dns_client
 from .generate import PASSWORDS, PROVIDERS, USER, generate, host, pihole_settings
 from .machine import CommandError
 from .parts import ROOT, base_parts
+from .settings import BLOCKLISTS
 
 SYSTEMD = "/etc/systemd/system"
 CADDYFILE = "/etc/caddy/Caddyfile"
@@ -32,7 +36,7 @@ PIHOLE_API = "http://127.0.0.1:8081/api"
 APP_HASH = "webserver.api.app_pwhash"
 APP_PASSWORD = f"{PASSWORDS}/pihole-password"        # what the dashboard signs in to Pi-hole with
 PIHOLE_INSTALLER = "https://raw.githubusercontent.com/pi-hole/pi-hole/master/automated%20install/basic-install.sh"
-BLOCKLIST = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+GRAVITY = "/etc/pihole/gravity.db"
 AD_NAMES = ("ad.doubleclick.net", "googleads.g.doubleclick.net", "pagead2.googlesyndication.com")
 LIGHTDM = "/etc/lightdm/lightdm.conf"
 CONSOLE_LOGIN = f"{SYSTEMD}/getty@tty1.service.d/autologin.conf"
@@ -160,6 +164,58 @@ class Installer:
         wanted[lines] = current if sorted(current) == sorted(merged) else merged
         return {key: (now[key], new) for key, new in wanted.items() if now[key] != new}
 
+    # Blocklists. Ours are the ones in the settings; what the owner adds on Pi-hole's page is never touched.
+
+    def lists_now(self):
+        """{address: could it be used}"""
+        path = self.m.path(GRAVITY)
+        try:
+            path.open("rb").close()      # PermissionError when only root may read it
+        except FileNotFoundError:
+            return {}
+        try:
+            with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+                return {address: bool(number) for address, number in db.execute("SELECT address, number FROM adlist WHERE type = 0")}
+        except sqlite3.Error as exc:
+            raise InstallError(f"Pi-hole's blocklists can't be read from {GRAVITY}: {exc}. Try again in a minute.") from None
+
+    def our_lists(self):
+        added = self.m.added()
+        return added.get("lists", list(BLOCKLISTS) if added["pihole"] else [])
+
+    def wanted_lists(self):
+        # Someone's own Pi-hole already has the lists they chose, so it doesn't get the default one.
+        return () if self.settings.blocklists == BLOCKLISTS and not self.m.added()["pihole"] else self.settings.blocklists
+
+    def list_changes(self):
+        """(to add, to remove)"""
+        now, wanted = self.lists_now(), self.wanted_lists()
+        return [a for a in wanted if a not in now], [a for a in self.our_lists() if a in now and a not in wanted]
+
+    def set_up_lists(self):
+        add, remove = self.list_changes()
+        if add or remove:
+            self.change_lists(add, remove)
+            now = self.lists_now()
+            for address in add:
+                if not now.get(address):
+                    self.say(f"Note: Pi-hole found nothing to block in this list. Is the address right? {address}")
+
+    def change_lists(self, add, remove):
+        # Before the change, so an interruption can still be undone.
+        self.m.remember(lists=[*dict.fromkeys([*self.our_lists(), *add])])
+        with self.pihole_session() as sid:
+            if add:
+                self.pihole_api("POST", "/lists?type=block", {"address": add, "comment": "From pinest.toml"}, sid)
+            for address in remove:
+                self.pihole_api("DELETE", f"/lists/{quote(address, safe='')}?type=block", sid=sid)
+        now = self.lists_now()
+        if any(a not in now for a in add) or any(a in now for a in remove):
+            raise InstallError("Pi-hole didn't take the new blocklists. Look at: systemctl status pihole-FTL")
+        self.m.remember(lists=[a for a in self.our_lists() if a not in remove])
+        self.say("Getting the blocklists")
+        self.m.do("pihole", "-g", timeout=1800)
+
     def caddyfile(self):
         """The main Caddyfile with our import in it. Sites that are already there stay."""
         now = self.m.read(CADDYFILE)
@@ -283,10 +339,14 @@ class Installer:
         if packages:
             steps.append(f"Install {', '.join(packages)}")
         if not self.pihole_installed():
-            steps.append("Install Pi-hole with its official installer, and add a blocklist")
+            count = len(self.settings.blocklists)
+            steps.append("Install Pi-hole with its official installer"
+                         + (f", and add {'a blocklist' if count == 1 else f'{count} blocklists'}" if count else ""))
         else:
             for key, (now, new) in dict(look(self.pihole_changes)).items():
                 steps.append(f"Pi-hole's {key}: {json.dumps(now)} -> {json.dumps(new)}")
+            add, remove = look(self.list_changes, ((), ()))
+            steps += [f"Add the blocklist {a}" for a in add] + [f"Remove the blocklist {a}" for a in remove]
         for path, text in self.files.items():
             now = look(lambda: self.m.read(path), text)
             if now != text:
@@ -391,6 +451,7 @@ class Installer:
         if changes:
             self.write_pihole({key: new for key, (_, new) in changes.items()})
         if self.wait_for(self.pihole_works):
+            self.set_up_lists()
             return
         if not changes:
             raise InstallError("Pi-hole doesn't answer as it should. Look at: systemctl status pihole-FTL")
@@ -424,7 +485,7 @@ class Installer:
         self.m.state["pihole"] = {"installed": True, "before": {
             "dns.upstreams": plain, "misc.dnsmasq_lines": [], "dns.ignoreLocalhost": False}}
         self.m.save()
-        self.m.remember(pihole=True)
+        self.m.remember(pihole=True, lists=[])
         if self.m.read(PIHOLE_TOML) is None:
             sections = {}
             for key, value in pihole_settings(self.settings).items():
@@ -437,9 +498,6 @@ class Installer:
             before = self.all_packages()
             self.m.do("bash", script, "--unattended", timeout=1800)
             self.remember_new(before)
-        self.say("Getting the blocklist")
-        self.m.do("/opt/pihole/gravity.sh", "--addadlist", BLOCKLIST)
-        self.m.do("pihole", "-g", timeout=900)
         password = secrets.token_urlsafe(12)
         self.m.write(PIHOLE_PASSWORD, password + "\n", 0o600)
         self.m.do("pihole", "setpassword", password)
@@ -519,13 +577,21 @@ class Installer:
         if self.needs_app_password():
             self.make_app_password()
 
-    def make_app_password(self):
-        """Makes Pi-hole's app password and gives it to the dashboard, which works without it too."""
+    @contextmanager
+    def pihole_session(self):
+        """Signs in to Pi-hole's API. Gives None when that doesn't work."""
         password = (self.m.read(PIHOLE_CLI) or "").strip()
         session = ((self.pihole_api("POST", "/auth", {"password": password}) or {}).get("session") or {}) if password else {}
-        app = (self.pihole_api("GET", "/auth/app", sid=session.get("sid")) or {}).get("app") or {}
-        if session.get("sid"):
-            self.pihole_api("DELETE", "/auth", sid=session["sid"])
+        try:
+            yield session.get("sid")
+        finally:
+            if session.get("sid"):
+                self.pihole_api("DELETE", "/auth", sid=session["sid"])
+
+    def make_app_password(self):
+        """Makes Pi-hole's app password and gives it to the dashboard, which works without it too."""
+        with self.pihole_session() as sid:
+            app = (self.pihole_api("GET", "/auth/app", sid=sid) or {}).get("app") or {}
         if not app.get("password") or not app.get("hash"):
             self.say("Note: Pi-hole gave no app password, so the dashboard can't show its numbers. "
                      "To add one yourself: sudo pinest password pihole")
@@ -602,8 +668,11 @@ class Installer:
         if any(a and a.blocked for a in answers):
             self.say("Everything answers, and ads are blocked.")
             return
+        if not self.wanted_lists():
+            self.say("Everything answers. Note: there are no blocklists in the settings file.")
+            return
         text = "Pi-hole answers, but doesn't block known ad addresses. Is blocking paused, or is there no blocklist?"
-        if self.m.state.get("pihole", {}).get("installed"):
+        if self.m.state.get("pihole", {}).get("installed") and BLOCKLISTS[0] in self.wanted_lists():
             raise InstallError(text)
         self.say(f"Everything answers. Note: {text}")
 
@@ -638,6 +707,10 @@ class Installer:
         pihole = self.m.state.get("pihole", {})
         if not self.pihole_installed() or not (pihole.get("before") or pihole.get("app_hash")):
             return
+        if not self.m.added()["pihole"]:      # ours stays as it is, with its lists. Someone's own gets back what it had
+            ours = [a for a in self.our_lists() if a in self.lists_now()]
+            if ours:
+                self.change_lists([], ours)
         now, new = self.pihole_now(), {}
         for key, value in pihole.get("before", {}).items():
             if key == "misc.dnsmasq_lines":      # lines the owner added since then stay

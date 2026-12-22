@@ -50,6 +50,18 @@ class SettingsTest(unittest.TestCase):
         self.assertIn("can't be read", self.problems("[network]\nip = 10.1.2.3\n")[0])
         self.assertIn("must be a section", self.problems(NETWORK.replace("[network]", "dns = 1\n[network]"))[0])
 
+    def test_blocklists(self):
+        def lists(text):
+            return parse(NETWORK + f"[dns]\nblocklists = {text}\n")
+        self.assertEqual(lists("[]").blocklists, ())
+        two = lists('["https://example.com/a.txt", "https://example.com/b#c", "https://example.com/a.txt"]')
+        self.assertEqual(two.blocklists, ("https://example.com/a.txt", "https://example.com/b#c"))
+        self.assertIn('blocklists = [\n  "https://example.com/a.txt",\n', render(two))
+        self.assertEqual(parse(render(two)), two)
+        for bad in ('"https://example.com"', '["ads.example.com"]', '["file:///etc/passwd"]', "[1]"):
+            with self.assertRaisesRegex(SettingsError, "dns.blocklists: "):
+                lists(bad)
+
     def test_links(self):
         link = '[[links]]\nname = "Printer"\nurl = "http://10.1.2.9"\n'
         self.assertEqual(parse(NETWORK + link).links[0].name, "Printer")

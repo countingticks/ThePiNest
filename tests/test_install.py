@@ -4,18 +4,21 @@ import hashlib
 import json
 import re
 import shutil
+import sqlite3
 import tempfile
 import tomllib
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import unquote
 
 from pinest.dns import Answer
 from pinest.generate import PASSWORDS
-from pinest.install import APP_PASSWORD, CADDYFILE, CMDLINE, IMPORT, PIHOLE_CLI, PIHOLE_TOML, UNUSED, Installer, InstallError
+from pinest.install import APP_PASSWORD, CADDYFILE, CMDLINE, GRAVITY, IMPORT, PIHOLE_CLI, PIHOLE_TOML, UNUSED, Installer, InstallError
 from pinest.machine import ADDED, STATE, CommandError, Machine
 from pinest.parts import ROOT
-from pinest.settings import Settings
+from pinest.settings import BLOCKLISTS, Settings
 
 HOME = Settings(ip="10.20.30.40", interface="eth0", router="10.20.30.1", domain="nest.example.com")
 CADDY_DEFAULT = ":80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n"
@@ -133,10 +136,20 @@ class FakePi(Machine):
         self.write("/opt/pihole/uninstall.sh", "")
         self.packages |= {"pihole-meta", "jq", "dialog"}
         self.running.add("pihole-FTL")
+        self.lists()
         return ""
 
-    def run_gravity_sh(self, *_):
-        self.blocklist = True
+    def lists(self, sql="SELECT address FROM adlist ORDER BY address", *values):
+        """Pi-hole's lists. Its own, not ours, so changes here are the owner's."""
+        self.path(GRAVITY).parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path(GRAVITY))) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS adlist (address TEXT, type INTEGER DEFAULT 0, number INTEGER DEFAULT 0)")
+            return [row[0] for row in db.execute(sql, values)]
+
+    def run_pihole(self, what, *_):
+        if what == "-g":
+            self.lists("UPDATE adlist SET number = 5 WHERE address NOT LIKE '%broken%'")
+            self.blocklist = BLOCKLISTS[0] in self.lists()
         return ""
 
     def run_pihole_FTL(self, _, key, value):
@@ -160,6 +173,12 @@ class FakePi(Machine):
     def pihole_api(self, method, path, body=None, sid=None):
         if (method, path) == ("POST", "/auth"):
             return {"session": {"valid": True, "sid": "s1"}} if body == {"password": "cli"} else None
+        if sid == "s1" and (method, path) == ("POST", "/lists?type=block"):
+            for address in body["address"]:
+                self.lists("INSERT INTO adlist (address) VALUES (?)", address)
+        if sid == "s1" and method == "DELETE" and path.startswith("/lists/"):
+            assert path.endswith("?type=block")
+            self.lists("DELETE FROM adlist WHERE address = ?", unquote(path[7:].partition("?")[0]))
         if (method, path) == ("GET", "/auth/app") and sid == "s1":
             return {"app": {"password": "app-password", "hash": "$BALLOON-SHA256$app"}}
         return None
@@ -439,6 +458,75 @@ class InstallTest(PiTest):
         with self.assertRaises(CommandError):
             self.installer().write_pihole({"dns.ignoreLocalhost": False})
         self.assertIn("pihole-FTL", self.pi.running)
+
+
+
+MINE, OTHER = "https://example.com/mine.txt", "https://example.com/other.txt"
+
+
+class BlocklistTest(PiTest):
+    def apply(self, *lists):
+        installer = self.installer(replace(HOME, blocklists=lists))
+        said = []
+        installer.say = said.append
+        installer.apply()
+        self.assertEqual(self.installer(replace(HOME, blocklists=lists)).plan(), [])
+        return "\n".join(said)
+
+    def test_from_the_settings_and_back(self):
+        self.apply(*BLOCKLISTS, MINE)
+        self.assertEqual(self.pi.lists(), sorted([*BLOCKLISTS, MINE]))
+        self.assertEqual(self.installer(replace(HOME, blocklists=(MINE, OTHER))).plan(),
+                         [f"Add the blocklist {OTHER}", f"Remove the blocklist {BLOCKLISTS[0]}"])
+        self.apply(MINE, OTHER)
+        self.assertEqual(self.pi.lists(), [MINE, OTHER])
+
+    def test_lists_from_the_page_stay(self):
+        self.apply(*BLOCKLISTS)
+        self.pi.lists("INSERT INTO adlist (address, number) VALUES (?, 5)", OTHER)
+        self.apply(MINE)
+        self.assertEqual(self.pi.lists(), [MINE, OTHER])
+
+    def test_no_lists_at_all(self):
+        self.assertIn("no blocklists", self.apply())
+        self.assertEqual(self.pi.lists(), [])
+
+    def test_a_wrong_address_is_told(self):
+        self.assertIn("Is the address right? https://example.com/broken", self.apply(*BLOCKLISTS, "https://example.com/broken"))
+
+    def test_someones_own_pihole(self):
+        self.existing_pihole()
+        self.pi.lists("INSERT INTO adlist (address, number) VALUES (?, 5)", OTHER)
+        self.apply(*BLOCKLISTS)
+        self.assertEqual(self.pi.lists(), [OTHER], "it doesn't get the default one")
+        self.apply(*BLOCKLISTS, MINE)
+        self.assertIn(MINE, self.pi.lists())
+        self.installer().undo()
+        self.assertEqual(self.pi.lists(), [OTHER])
+
+    def test_our_own_pihole_keeps_them_after_undo(self):
+        self.apply(*BLOCKLISTS, MINE)
+        self.installer().undo()
+        self.assertIn(MINE, self.pi.lists())
+        self.apply(*BLOCKLISTS)      # and they're still known as ours
+        self.assertEqual(self.pi.lists(), list(BLOCKLISTS))
+
+    def test_when_pihole_refuses_nothing_is_forgotten(self):
+        self.apply(*BLOCKLISTS)
+        self.pi.write(PIHOLE_CLI, "wrong")
+        with self.assertRaisesRegex(InstallError, "didn't take the new blocklists"):
+            self.apply(*BLOCKLISTS, MINE)
+        self.pi.write(PIHOLE_CLI, "cli")
+        self.apply(*BLOCKLISTS, MINE)
+        self.assertIn(MINE, self.pi.lists())
+
+    def test_an_installation_from_before_the_setting(self):
+        self.apply(*BLOCKLISTS)
+        added = json.loads(self.pi.read(ADDED))
+        del added["lists"]
+        self.pi.write(ADDED, json.dumps(added))
+        self.apply(MINE)
+        self.assertEqual(self.pi.lists(), [MINE])
 
 
 if __name__ == "__main__":

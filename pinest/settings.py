@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 PROVIDERS = ("cloudflare", "quad9")
+BLOCKLISTS = ("https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",)      # what a new Pi-hole gets
 HOME_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 
@@ -35,6 +36,7 @@ class Settings:
     domain: str = "home.internal"
     providers: tuple = PROVIDERS
     encrypted: bool = True
+    blocklists: tuple = BLOCKLISTS
     dashboard: bool = True
     security_updates: bool = True
     wifi_power_saving: bool = False
@@ -80,6 +82,15 @@ def _providers(value):
     return tuple(p for p in PROVIDERS if p in value)
 
 
+def _blocklists(value):
+    if not isinstance(value, list):
+        raise ValueError('must be a list of web addresses, such as ["https://example.com/list.txt"], or [] for none')
+    for address in value:
+        if not _web_address(address):
+            raise ValueError(f"{json.dumps(address, ensure_ascii=False)} must be a web address in quotes that starts with http:// or https://")
+    return tuple(dict.fromkeys(value))
+
+
 def _yes_no(value):
     if not isinstance(value, bool):
         raise ValueError("must be true or false, without quotes")
@@ -94,7 +105,7 @@ def _desktop_login(value):
 
 SECTIONS = {
     "network": {"ip": _address, "interface": _interface, "router": _address, "domain": _domain},
-    "dns": {"providers": _providers, "encrypted": _yes_no},
+    "dns": {"providers": _providers, "encrypted": _yes_no, "blocklists": _blocklists},
     "parts": {"dashboard": _yes_no},
     "system": {"security_updates": _yes_no, "wifi_power_saving": _yes_no, "disable_unused": _yes_no,
                "desktop_login": _desktop_login},
@@ -149,7 +160,8 @@ def check_value(key, value):
 def render(settings):
     """The settings file for these settings, with the explanations from the example."""
     values = {"ip": settings.ip, "interface": settings.interface, "router": settings.router, "domain": settings.domain,
-              "providers": list(settings.providers), "encrypted": settings.encrypted, "dashboard": settings.dashboard,
+              "providers": list(settings.providers), "encrypted": settings.encrypted,
+              "blocklists": list(settings.blocklists), "dashboard": settings.dashboard,
               "security_updates": settings.security_updates, "wifi_power_saving": settings.wifi_power_saving,
               "disable_unused": settings.disable_unused, "desktop_login": settings.desktop_login}
     lines = []
@@ -170,6 +182,8 @@ def render(settings):
 
 
 def _toml(value):
+    if isinstance(value, list) and len(value) > 1 and value[0] not in PROVIDERS:      # long ones, one on each line
+        return "[\n" + "".join(f"  {_toml(v)},\n" for v in value) + "]"
     return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 

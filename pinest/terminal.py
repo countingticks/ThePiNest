@@ -378,7 +378,8 @@ class ColourfulQuestions(Questions):
         groups = {"Install": [], "Start": [], "Set up": []}
         for step in steps:
             if step.startswith("Install Pi-hole"):
-                groups["Install"].insert(0, "Pi-hole with a blocklist")
+                lists = step.partition(", and add ")[2]
+                groups["Install"].insert(0, f"Pi-hole with {lists}" if lists else "Pi-hole")
             elif step.startswith("Install "):
                 groups["Install"].append(step.removeprefix("Install "))
             elif step.startswith("Start or restart "):

@@ -72,6 +72,9 @@ class Doctor:
         # Through the Pi's address: lookups through 127.0.0.1 skip blocking.
         if any(a and a.blocked for a in (self.dns.ask(name, server=s.ip) for name in AD_NAMES)):
             self.add(OK, "Ads are blocked")
+        elif not s.blocklists:
+            self.add(NOTE, "There are no blocklists in the settings file, so ads aren't blocked",
+                     "Add one under [dns] in /etc/pinest/pinest.toml. Then: sudo pinest apply")
         else:
             self.add(PROBLEM, "Known ad addresses aren't blocked",
                      "If blocking is paused, turn it on: sudo pihole enable. Otherwise update the blocklists: sudo pihole -g")

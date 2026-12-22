@@ -10,6 +10,8 @@ domain = "home.internal"   # pages are at http://home.internal, http://pihole.ho
 [dns]
 providers = ["cloudflare", "quad9"]   # who answers what isn't blocked: one or both
 encrypted = true                      # false only if the internet provider blocks encrypted DNS
+# Pi-hole's blocklists. For more: ["https://...", "https://..."]. Lists added on Pi-hole's own page stay too.
+blocklists = ["https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"]
 
 [parts]
 dashboard = true

@@ -37,6 +37,17 @@ One settings file, [`pinest.toml`](pinest/pinest.example.toml), decides everythi
 | `sudo pinest uninstall` | Removes ThePiNest and what it installed. What was there before stays |
 | `sudo pinest password admin` | Sets a new password for the dashboard and Pi-hole |
 
+**Your own blocklists** go in `/etc/pinest/pinest.toml`, under `[dns]`. Then run `sudo pinest apply`:
+
+```toml
+blocklists = [
+  "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+  "https://example.com/another-list.txt",
+]
+```
+
+Lists you add on Pi-hole's own page work too, and stay when you change these. But only the ones in this file come back after a new installation.
+
 To work on it yourself, see [Working on ThePiNest](docs/development.md).
 
 ## License

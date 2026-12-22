@@ -63,10 +63,10 @@ def style_line(top, bottom):
     return "  " + "".join(f"\x1b[38;5;{COLOURS[a]};48;5;{COLOURS[b]}m▀" for a, b in zip(top, bottom)) + "\x1b[0m"
 
 
-COMMAND = r"(?:sudo )?pinest (?:setup|router|doctor|apply --check|apply|undo|uninstall|password (?:admin|pihole)|generate SETTINGS FOLDER)|sudo reboot"
+COMMAND = r"(?:sudo )?pinest (?:setup|router|doctor|apply --check|apply|update|undo|uninstall|password (?:admin|pihole)|generate SETTINGS FOLDER)|sudo reboot"
 # How a line begins, and the colour that beginning gets.
 BADGES = {"The Pi is ready": GREEN, "Everything works": GREEN, "Everything is as the settings say": GREEN, "Done": GREEN, "Undone": GREEN,
-          "Saved": GREEN, "ThePiNest is gone": GREEN, "Your router": ORANGE, "This would change": ORANGE, "Not yet": RED, "Stopped": YELLOW}
+          "Saved": GREEN, "Updated": GREEN, "You have the newest release": GREEN, "ThePiNest is gone": GREEN, "Your router": ORANGE, "This would change": ORANGE, "Not yet": RED, "Stopped": YELLOW}
 
 
 def paint(text):
@@ -103,7 +103,7 @@ def _paint_line(line):
 
 def _paint_words(line):
     line = re.sub(COMMAND, lambda m: style(m[0], ORANGE, bold=True), line)
-    return re.sub(r"http://[^\s,]*[^\s,.]", lambda m: style(m[0], TEAL), line)
+    return re.sub(r"https?://[^\s,]*[^\s,.]", lambda m: style(m[0], TEAL), line)
 
 
 def paint_help(usage):

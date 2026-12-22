@@ -5,7 +5,7 @@ The report can be shared: it has home network addresses in it, but no passwords,
 
 import shutil
 
-from . import network
+from . import VERSION, network, update
 from .generate import PASSWORDS, PROVIDERS
 from .install import AD_NAMES, AGAIN, NEEDS_SUDO, RESTART
 
@@ -13,9 +13,10 @@ OK, NOTE, PROBLEM = "ok", "note", "problem"
 
 
 class Doctor:
-    def __init__(self, installer):
+    def __init__(self, installer, newest=lambda: update.newest(timeout=5)):
         self.i, self.m, self.s = installer, installer.m, installer.settings
         self.dns, self.http = installer.dns, installer.http
+        self.newest = newest
         self.found = []
 
     def add(self, level, what, fix=""):
@@ -160,6 +161,7 @@ class Doctor:
             self.add(NOTE, "The user pi had the default password when the Pi started, and anyone on your network can use it over SSH",
                      "Sign in as pi and choose another one with: passwd")
         self.pihole_versions()
+        self.own_version()
 
     def pihole_versions(self):
         """Pi-hole looks for new versions every day and writes down what it finds."""
@@ -168,6 +170,12 @@ class Doctor:
                and found.get(f"GITHUB_{part}_VERSION", "").startswith("v") and found[f"GITHUB_{part}_VERSION"] != found.get(f"{part}_VERSION")]
         if new:
             self.add(NOTE, "There's a new version of Pi-hole", "To update it: sudo pihole -up")
+
+    def own_version(self):
+        self.add(OK, f"This is ThePiNest {VERSION}")
+        newest = self.newest()      # None when GitHub can't be asked, and whether the internet works is already said
+        if newest and update.is_newer(newest):
+            self.add(NOTE, f"There's a new version of ThePiNest: {newest}", "To update it: sudo pinest update")
 
 
 def report(found):

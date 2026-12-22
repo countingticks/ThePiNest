@@ -4,6 +4,7 @@
   pinest doctor                  tests everything, and says how to solve what's wrong
   pinest apply --check           shows what would change, changes nothing
   sudo pinest apply              applies /etc/pinest/pinest.toml. Safe to run again
+  sudo pinest update             installs the newest release of ThePiNest. It never does that by itself
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
   sudo pinest uninstall          removes ThePiNest and everything it installed
   sudo pinest password admin     sets one password for the dashboard and Pi-hole's page
@@ -16,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apart, dns, network, setup, terminal
+from . import VERSION, apart, dns, network, setup, terminal
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
@@ -24,6 +25,7 @@ from .machine import Machine
 from .parts import ROOT, PartError, base_parts
 from .settings import Settings, SettingsError, load
 from .uninstall import Uninstaller
+from .update import REPO, Updater, finish, is_newer, newest
 
 SETTINGS = setup.SETTINGS
 
@@ -51,6 +53,13 @@ def main(args):
                 return check(installer())
             case ["apply"]:
                 return need_root() or apply(installer())
+            case ["update"]:
+                return need_root() or update(any_machine)
+            case ["update", "--finish"] if os.geteuid() == 0:      # only for the version before this one
+                return finish(installer)
+            case ["--version"]:
+                print(f"pinest {VERSION}")
+                return 0
             case ["undo"] | ["undo", "--yes"]:
                 return need_root() or undo(installer(), "--yes" in args)
             case ["uninstall"] | ["uninstall", "--yes"]:
@@ -189,6 +198,28 @@ def check(installer):
 def apply(installer):
     work(installer, installer.apply, "Applying", installer.STEPS)
     show(pages(installer.settings, "\nDone. Once your devices use the Pi for DNS, your pages are at:"))
+    if installer.restart_needed:
+        show("To finish, restart the Pi: sudo reboot")
+    return 0
+
+
+def update(any_machine):
+    machine = Machine()
+    known = machine.state or machine.read(SETTINGS) is not None
+    settings = load(SETTINGS) if known else Settings("192.168.1.2", "eth0", "192.168.1.1")
+    installer = Installer(machine, settings, any_machine=any_machine)
+    version = wait("Looking for a new release...", newest)
+    updater = Updater(installer, version or VERSION, ["--any-machine"] if any_machine else [])
+    new = is_newer(updater.version)
+    if not new and not updater.unfinished():
+        if version is None:
+            raise InstallError("Nothing was changed, because GitHub didn't say which release is the newest.\nTry again later: sudo pinest update")
+        show(f"You have the newest release. It's {VERSION}.")
+        return 0
+    if new:
+        show(f"From {VERSION} to {version}. What's new: https://github.com/{REPO}/releases/tag/v{version}\n")
+    work(installer, updater.run, "Updating", updater.steps())
+    show(f"\nUpdated. This is {updater.version} now." + ("" if updater.applies else " To set it up: sudo pinest setup"))
     if installer.restart_needed:
         show("To finish, restart the Pi: sudo reboot")
     return 0

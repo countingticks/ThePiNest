@@ -15,7 +15,8 @@ PIHOLE_LEFT = ("/etc/pihole", "/etc/.pihole", "/opt/pihole", "/var/log/pihole", 
                "/etc/cron.d/pihole", "/etc/logrotate.d/pihole", f"{SYSTEMD}/pihole-FTL.service")
 CADDY_LEFT = ("/var/lib/caddy", "/var/log/caddy", CADDY_SITES)
 UNBOUND_LEFT = ("/var/lib/unbound", *(f"/etc/unbound/unbound_{name}" for name in ("server.key", "server.pem", "control.key", "control.pem")))
-OURS = ("/var/lib/pinest-dashboard", "/etc/pinest", "/var/lib/pinest", "/usr/local/bin/pinest", "/opt/pinest",
+OURS = ("/var/lib/pinest-dashboard", "/etc/pinest", "/var/lib/pinest", "/opt/pinest.new", "/opt/pinest.old",
+        "/usr/local/bin/pinest.new", "/usr/local/bin/pinest", "/opt/pinest",
         "/var/log/pinest.log", "/var/log/pinest.log.1")      # the command goes last
 
 

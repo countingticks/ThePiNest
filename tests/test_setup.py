@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from pinest import network, setup
+from pinest import VERSION, network, setup
 from pinest.dns import Answer
 from pinest.doctor import NOTE, PROBLEM, Doctor, report
 from pinest.generate import PASSWORDS
@@ -190,7 +190,7 @@ class DoctorTest(test_install.PiTest):
     def setUp(self):
         super().setUp()
         self.open, self.router_dns, self.http = (lambda address, port: True), ["10.20.30.40", "10.20.30.1"], lambda url, host=None: 200
-        self.router_dns6 = []
+        self.router_dns6, self.newest = [], None
         self.dns.reachable = lambda address, port, timeout=3: self.open(address, port)
         self.pi.has = lambda command: command == "nmcli"
         self.pi.run_nmcli = lambda *a: " | ".join(self.router_dns6 if "IP6.DNS" in a else self.router_dns) + "\n"
@@ -202,7 +202,7 @@ class DoctorTest(test_install.PiTest):
         installer = self.installer(settings)
         installer.http = self.http
         before, self.pi.commands = self.pi.snapshot(), []
-        found = Doctor(installer).run()
+        found = Doctor(installer, lambda: self.newest).run()
         self.assertEqual(self.pi.snapshot(), before)
         self.assertFalse([c for c in self.pi.commands if "restart" in c or "enable " in c or "--config" in c])
         return found
@@ -217,6 +217,13 @@ class DoctorTest(test_install.PiTest):
                 self.pi.write(path, text)
                 self.only(NOTE, what, fix)
                 self.pi.path(path).unlink()
+
+    def test_a_new_release(self):
+        for newest in (VERSION, "0.0.9"):
+            self.newest = newest
+            self.assertFalse([f for f in self.look() if f[0] != "ok"])
+        self.newest = "10.0.0"
+        self.only(NOTE, "new version of ThePiNest: 10.0.0", "sudo pinest update")
 
     def test_another_router(self):
         self.only(NOTE, "The router is 10.20.30.1, and the settings say 10.20.30.254", "sudo pinest setup", replace(HOME, router="10.20.30.254"))

@@ -142,6 +142,9 @@ class SamplePihole:
             "paused": paused, "pausedUntil": self.paused_until if paused else None,
         }
 
+    def change_password(self, current, new):
+        return {"no-pihole": "failed", "pihole-setup": "different"}.get(self.system.scenario, "changed")
+
     def set_blocking(self, on, seconds=None):
         if self.system.scenario == "no-pihole":
             raise PiholeError("unavailable")

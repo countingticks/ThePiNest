@@ -9,7 +9,8 @@ import urllib.request
 from pathlib import Path
 
 STATS_EVERY = 60          # seconds; Pi-hole saves queries to its database once a minute
-RETRY_LOGIN_AFTER = 300   # seconds to wait after Pi-hole refuses the app password
+RETRY_LOGIN_AFTER = 300   # seconds to wait after Pi-hole refuses the app password...
+RETRY_LOGIN_SOON = 10     # ...and after the first time: it also refuses for a moment while its settings change
 
 
 class PiholeError(Exception):
@@ -27,7 +28,7 @@ class Pihole:
         self.password_file = Path(password_file)
         self.call_lock = threading.Lock()
         self.sid = None
-        self.refused = None       # (password, when) of the last refused sign-in
+        self.refused = None       # (password, when, how many times in a row) of the last refused sign-in
         self.stats = None
         self.stats_at = 0.0
         self.view = {"state": "loading"}
@@ -53,19 +54,19 @@ class Pihole:
         password = self._password()
         if not password:
             raise PiholeError("setup")
-        if self.refused and self.refused[0] == password and time.monotonic() - self.refused[1] < RETRY_LOGIN_AFTER:
-            raise PiholeError("refused")
+        _, when, times = self.refused if self.refused and self.refused[0] == password else (None, 0, 0)
+        if times and time.monotonic() - when < (RETRY_LOGIN_SOON if times == 1 else RETRY_LOGIN_AFTER):
+            raise PiholeError("loading" if times == 1 else "refused")
         try:
             session = self._http("POST", "/api/auth", {"password": password}).get("session", {})
         except urllib.error.HTTPError as exc:
             exc.close()
-            if exc.code == 401:
-                self.refused = (password, time.monotonic())
-                raise PiholeError("refused") from None
-            raise PiholeError("unavailable") from None
+            if exc.code != 401:
+                raise PiholeError("unavailable") from None
+            session = {}
         if not session.get("valid"):
-            self.refused = (password, time.monotonic())
-            raise PiholeError("refused")
+            self.refused = (password, time.monotonic(), times + 1)
+            raise PiholeError("refused" if times else "loading")
         self.refused = None
         self.sid = session.get("sid")
 
@@ -88,6 +89,26 @@ class Pihole:
                 raise PiholeError("unavailable") from None
             except (OSError, ValueError):
                 raise PiholeError("unavailable") from None
+
+    def change_password(self, current, new):
+        """Changes the password of Pi-hole's page: "changed", "different" if it had another one, or "failed"."""
+        try:
+            sid = self._http("POST", "/api/auth", {"password": current})["session"]["sid"]
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            return "different" if exc.code == 401 else "failed"
+        except (OSError, ValueError, KeyError, TypeError):
+            return "failed"
+        try:
+            self._http("PATCH", "/api/config", {"config": {"webserver": {"api": {"password": new}}}}, sid)
+            result = "changed"
+        except (OSError, ValueError):
+            result = "failed"
+        try:
+            self._http("DELETE", "/api/auth", sid=sid)
+        except (OSError, ValueError):
+            pass
+        return result
 
     # ── What the page shows ───────────────────────────────────────────────
 

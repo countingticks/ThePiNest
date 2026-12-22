@@ -29,13 +29,13 @@ PIHOLE_HASH = "webserver.api.pwhash"
 
 
 def save(name, text):
-    """Readable by root and the dashboard's own user only."""
+    """Readable by root and the dashboard's own user only. That user may also change the admin password."""
     temp = CONFIG_DIR / f".{name}.new"
     temp.unlink(missing_ok=True)
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text + "\n")
-    shutil.chown(temp, "root", GROUP)
+    shutil.chown(temp, GROUP if name == "password" else "root", GROUP)
     os.chmod(temp, 0o640)
     os.replace(temp, CONFIG_DIR / name)
 

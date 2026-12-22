@@ -1,7 +1,7 @@
-/** Decorative: the house standing on the service list. */
-export function HouseScene() {
+/** Decorative: the house standing on the white card below it. `whole` shrinks it to fit instead of cutting off the sides. */
+export function HouseScene({ whole }: { whole?: boolean }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 680 130" preserveAspectRatio="xMidYMax slice" className="block h-[130px] w-full">
+    <svg aria-hidden="true" viewBox="0 0 680 130" preserveAspectRatio="xMidYMax slice" className={whole ? "block w-full" : "block h-[130px] w-full"}>
     <path d="M0 130C70 74 160 74 240 104S420 62 520 80s110 14 160 50Z" fill="#DFB19C" />
     <circle cx="452" cy="36" r="17" fill="#D97757" />
     <g fill="none" stroke="#141413" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

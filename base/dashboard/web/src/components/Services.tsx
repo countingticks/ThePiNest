@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { clock, date, isToday } from "@/format";
 import { isBroken } from "@/headline";
 import { cn } from "@/lib/utils";
+import { Link, navigate } from "@/nav";
 import type { DialogState, Service } from "@/types";
 
 type Open = (dialog: DialogState) => void;
@@ -23,7 +24,7 @@ function stateText(s: Service) {
 function ServiceRow({ service: s, signedIn, open }: { service: Service; signedIn: boolean; open: Open }) {
   const broken = isBroken(s);
   const restart = () => open({ type: "restart", service: s });
-  const logs = () => open({ type: "logs", service: s });
+  const logs = `/admin/logs/${s.id}`;
 
   return (
     <li className="flex items-center gap-2 px-5 py-3.5 not-first:border-t">
@@ -35,9 +36,9 @@ function ServiceRow({ service: s, signedIn, open }: { service: Service; signedIn
       </div>
       {signedIn && broken && (
         <>
-          <Button variant="outline" onClick={logs}>
+          <Link href={logs} className={buttonVariants({ variant: "outline" })}>
             Logs
-          </Button>
+          </Link>
           <Button onClick={restart}>Restart</Button>
         </>
       )}
@@ -52,7 +53,7 @@ function ServiceRow({ service: s, signedIn, open }: { service: Service; signedIn
           </MenuTrigger>
           <MenuContent className="surface-light">
             <MenuItem onClick={restart}>Restart</MenuItem>
-            <MenuItem onClick={logs}>Logs</MenuItem>
+            <MenuItem onClick={() => navigate(logs)}>Logs</MenuItem>
           </MenuContent>
         </Menu>
       )}

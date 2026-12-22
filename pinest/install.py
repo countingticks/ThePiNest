@@ -484,6 +484,9 @@ class Installer:
             self.m.do("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
                       "--shell", "/usr/sbin/nologin", USER)
         self.m.do("install", "-d", "-o", "root", "-g", USER, "-m", "0750", str(self.m.path(PASSWORDS)))
+        admin = f"{PASSWORDS}/password"
+        if self.m.read(admin) is not None:      # so that it can be changed on the page
+            self.m.do("chown", f"{USER}:{USER}", str(self.m.path(admin)))
         for path in self.files:
             self.m.manage(path, self.files[path])
         start = self.units_to_start()

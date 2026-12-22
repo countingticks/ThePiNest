@@ -18,12 +18,18 @@ async function send<T>(url: string, init: RequestInit, timeout: number): Promise
 
 export const get = <T>(url: string, timeout = 8000) => send<T>(url, {}, timeout);
 
-export const post = (url: string, body: object = {}) =>
-  send<{ ok: boolean }>(
+export const post = <T = { ok: boolean }>(url: string, body: object = {}) =>
+  send<T>(
     url,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
     30_000,
   );
+
+/** What happened to the password of Pi-hole's page. */
+export type PiholeResult = "changed" | "different" | "failed";
+
+export const changePassword = (current: string, next: string) =>
+  post<{ pihole: PiholeResult }>("/api/password", { current, new: next });
 
 // Asking for the status isn't activity. Only a click, a key or a scroll keeps someone signed in.
 let active = false;

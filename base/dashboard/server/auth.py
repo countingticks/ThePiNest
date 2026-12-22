@@ -85,25 +85,57 @@ class Auth:
             wait = max(wait, everyone[-MAX_ATTEMPTS_ALL] + LOCK_FOR - now)
         return max(0, int(wait + 0.999))
 
-    def sign_in(self, address, password):
-        """Return (result, value): ("ok", token), ("wrong", None), ("locked", seconds) or ("setup", None)."""
-        with self.check_lock:
-            stored = self._stored()
-            if not stored:
-                return "setup", None
+    def _try_password(self, address, password):
+        """("ok", None), ("wrong", None), ("locked", seconds) or ("setup", None). Call it with check_lock held."""
+        stored = self._stored()
+        if not stored:
+            return "setup", None
+        wait = self._locked_for(address)
+        if wait:
+            return "locked", wait
+        if len(password) > MAX_LENGTH or not verify_password(password, stored):
+            self.failures.setdefault(address, []).append(self.clock())
             wait = self._locked_for(address)
-            if wait:
-                return "locked", wait
-            if len(password) > MAX_LENGTH or not verify_password(password, stored):
-                self.failures.setdefault(address, []).append(self.clock())
-                wait = self._locked_for(address)
-                return ("locked", wait) if wait else ("wrong", None)
-            self.failures.pop(address, None)
+            return ("locked", wait) if wait else ("wrong", None)
+        self.failures.pop(address, None)
+        return "ok", None
+
+    def sign_in(self, address, password):
+        """Like _try_password, with a token when it's "ok"."""
+        with self.check_lock:
+            result, value = self._try_password(address, password)
+        if result != "ok":
+            return result, value
         token = secrets.token_urlsafe(32)
         with self.lock:
             self._end_sessions_if_password_changed()
             self.sessions[self._key(token)] = self.clock()
         return "ok", token
+
+    def change_password(self, address, token, current, new):
+        """Like _try_password, or ("failed", None) if it can't be saved. Only this session stays signed in."""
+        with self.check_lock:
+            result, value = self._try_password(address, current)
+            if result != "ok":
+                return result, value
+            hashed = hash_password(new)
+            with self.lock:
+                try:
+                    self._store(hashed)
+                except OSError as exc:
+                    print("saving the password failed:", repr(exc), flush=True)
+                    return "failed", None
+                self.fingerprint = self._fingerprint()
+                self.sessions = {self._key(token): self.clock()}
+        return "ok", None
+
+    def _store(self, hashed):
+        """Written over the old one: the folder belongs to root, so no new file can be made in it."""
+        with open(self.password_file, "r+b") as f:
+            f.write(hashed.encode() + b"\n")
+            f.truncate()
+            f.flush()
+            os.fsync(f.fileno())
 
     def check(self, token, active):
         """Is this session signed in? `active` says whether a person did something, which keeps it alive."""

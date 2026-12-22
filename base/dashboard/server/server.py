@@ -7,6 +7,7 @@ Anyone at home:
   POST /api/sign-in           {"password": "..."}
 Signed in only (status then also has Pi-hole's lists and recent actions):
   POST /api/sign-out
+  POST /api/password          {"current": "...", "new": "..."} also changes Pi-hole's page, if it had the same password
   GET  /api/logs?service=     last 100 lines of one service
   POST /api/restart           {"service": "<id from the list>"}
   POST /api/restart-pi        {}
@@ -28,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from auth import Auth
+from auth import MAX_LENGTH, MIN_LENGTH, Auth
 from history import History
 from pihole import Pihole, PiholeError
 from watchdog import STATE_FILE as WATCHDOG_FILE, read_state as read_watchdog
@@ -448,6 +449,8 @@ class Handler(BaseHTTPRequestHandler):
             self.dashboard.auth.sign_out(self.token())
             self.dashboard.save()
             self.send_json(200, {"ok": True}, f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+        elif path == "/api/password":
+            self.change_password(body)
         elif path == "/api/restart":
             sid = body.get("service")
             if not isinstance(sid, str) or sid not in self.dashboard.services:
@@ -476,10 +479,28 @@ class Handler(BaseHTTPRequestHandler):
             self.dashboard.save()
             # No Secure flag: the site is plain HTTP, and browsers would drop the cookie.
             self.send_json(200, {"ok": True}, f"{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict")
-        elif result == "locked":
+        else:
+            self.refused(result, value)
+
+    def refused(self, result, value):
+        if result == "locked":
             self.send_json(429, {"error": "locked", "seconds": value})
         else:
             self.send_json(401 if result == "wrong" else 503, {"error": result})
+
+    def change_password(self, body):
+        """The dashboard's password, and Pi-hole's page too if it had the same one."""
+        current, new = body.get("current"), body.get("new")
+        if not is_text(current) or not is_text(new):
+            return self.send_json(400, {"error": "body"})
+        if not MIN_LENGTH <= len(new) <= MAX_LENGTH:
+            return self.send_json(400, {"error": "length"})
+        result, value = self.dashboard.auth.change_password(self.address(), self.token(), current, new)
+        if result != "ok":
+            return self.refused(result, value)
+        self.dashboard.save()
+        self.dashboard.log("Changed the admin password")
+        self.send_json(200, {"ok": True, "pihole": self.dashboard.pihole.change_password(current, new)})
 
     def read_body(self):
         """The JSON object that was sent, or None if it isn't one."""
@@ -508,6 +529,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+def is_text(value):
+    """Text that can be written as UTF-8. JSON can hold broken characters."""
+    try:
+        return isinstance(value, str) and bool(value.encode())
+    except UnicodeError:
+        return False
 
 
 def load_services(path=SERVICES_FILE):

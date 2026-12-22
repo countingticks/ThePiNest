@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from pinest.dns import Answer
+from pinest.generate import PASSWORDS
 from pinest.install import APP_PASSWORD, CADDYFILE, CMDLINE, IMPORT, PIHOLE_CLI, PIHOLE_TOML, UNUSED, Installer, InstallError
 from pinest.machine import STATE, CommandError, Machine
 from pinest.parts import ROOT
@@ -206,6 +207,11 @@ class InstallTest(PiTest):
         self.installer().undo()
         self.assertEqual(self.pi.pihole()["webserver"]["api"]["app_pwhash"], "")
         self.assertIsNone(self.pi.read(APP_PASSWORD))
+
+    def test_the_dashboard_may_change_its_password_file(self):
+        self.pi.write(f"{PASSWORDS}/password", "hash")
+        self.installer().apply()
+        self.assertIn(f"chown pinest:pinest {self.pi.path(PASSWORDS + '/password')}", self.pi.commands)
 
     def test_an_app_password_of_something_else_stays(self):
         self.existing_pihole()

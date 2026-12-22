@@ -67,8 +67,6 @@ export type History = { range: Range; now: number; length: number; step: number;
 export type Offline = "pi" | "dashboard" | "web" | "lost" | null;
 
 export type DialogState =
-  | { type: "sign-in"; expired: boolean }
   | { type: "restart"; service: Service }
   | { type: "restart-pi" }
-  | { type: "logs"; service: Service }
   | null;

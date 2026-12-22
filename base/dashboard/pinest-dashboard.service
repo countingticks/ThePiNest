@@ -21,6 +21,8 @@ SupplementaryGroups=systemd-journal video
 StateDirectory=pinest-dashboard
 StateDirectoryMode=0700
 UMask=0077
+# For changing the admin password on the page. The folder is root's, so the password file is all it can write there.
+ReadWritePaths=/etc/pinest/dashboard
 
 NoNewPrivileges=yes
 CapabilityBoundingSet=

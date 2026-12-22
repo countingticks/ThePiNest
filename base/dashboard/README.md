@@ -22,10 +22,22 @@ dashboard/
 `pinest` installs it. The app is in `/opt/pinest/base/dashboard`, its history in `/var/lib/pinest-dashboard`. It runs as the user `pinest`, who may
 only restart the units in its list, and the Pi.
 
+## Pages
+
+| Address | What it is |
+|---|---|
+| `/` | Everything at a glance. Restarting things needs signing in |
+| `/admin/login` | Sign in. Pages below lead here first, and back afterwards |
+| `/admin/password` | Change the admin password |
+| `/admin/logs/<id>` | The last 100 log lines of a service, such as `/admin/logs/pihole` |
+
 ## The two passwords
 
 **Admin password**, for signing in to the dashboard, and to Pi-hole's page if you say yes to that. At least 10 characters. It crosses
-the home network unencrypted, so don't use it anywhere else. To change it, or if it's forgotten (this also signs everyone out):
+the home network unencrypted, so don't use it anywhere else.
+
+To change it, choose "Change password" in the dashboard while signed in. Pi-hole's page gets the new one too, if it had the same
+password. The first one is chosen on the Pi, and so is a new one if it's forgotten (this also signs everyone out):
 
 ```bash
 sudo pinest password admin
@@ -41,6 +53,7 @@ sudo pinest password pihole
 ```
 
 They're stored in `/etc/pinest/dashboard`, readable by root and the dashboard only: the admin password as a salted hash, the app password as is.
+The dashboard may overwrite the admin password's file, for "Change password", and nothing else there.
 
 ## Services
 

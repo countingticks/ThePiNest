@@ -81,7 +81,7 @@ class Api(unittest.TestCase):
     def test_signed_out_can_do_nothing(self):
         self.assertEqual(self.call("GET", "/api/logs?service=home")[0], 401)
         for path, body in (("/api/restart", {"service": "home"}), ("/api/restart-pi", {}), ("/api/blocking", {"minutes": 5}),
-                           ("/api/sign-out", {})):
+                           ("/api/sign-out", {}), ("/api/password", {"current": sample.PASSWORD, "new": "battery staple"})):
             self.assertEqual(self.call("POST", path, body)[0], 401, path)
         self.assertEqual(self.dash.busy, set())
         self.assertIsNone(self.dash.pending)
@@ -97,6 +97,31 @@ class Api(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/logs?service=home")[0], 200)
         self.call("POST", "/api/sign-out")
         self.assertFalse(self.call("GET", "/api/status")[1]["signedIn"])
+
+    def test_change_password(self):
+        self.sign_in()
+        other, new = self.cookie, "battery staplé"
+        self.sign_in()
+        change = lambda current, new: self.call("POST", "/api/password", {"current": current, "new": new})
+        self.assertEqual(change("nope", new), (401, {"error": "wrong"}))
+        for bad in ("too short", "x" * 201):
+            self.assertEqual(change(sample.PASSWORD, bad), (400, {"error": "length"}))
+        for bad in (None, 5, "", "\ud800" * 12):
+            self.assertEqual(change(sample.PASSWORD, bad), (400, {"error": "body"}))
+        self.assertEqual(change(sample.PASSWORD, new), (200, {"ok": True, "pihole": "changed"}))
+        status = self.call("GET", "/api/status")[1]
+        self.assertTrue(status["signedIn"], "whoever changed it stays signed in")
+        self.assertEqual(status["actions"][0]["what"], "Changed the admin password")
+        self.cookie = other
+        self.assertFalse(self.call("GET", "/api/status")[1]["signedIn"], "the others don't")
+        self.assertEqual(self.call("POST", "/api/sign-in", {"password": sample.PASSWORD})[0], 401)
+        self.assertEqual(self.call("POST", "/api/sign-in", {"password": new})[0], 200)
+
+    def test_guessing_the_current_password_locks_too(self):
+        self.sign_in()
+        codes = [self.call("POST", "/api/password", {"current": "nope", "new": "battery staple"})[0] for _ in range(6)]
+        self.assertEqual(codes, [401] * 4 + [429] * 2)
+        self.assertEqual(self.call("POST", "/api/sign-in", {"password": sample.PASSWORD})[0], 429)
 
     def test_other_origins_are_refused(self):
         self.sign_in()
@@ -334,6 +359,13 @@ class AuthTest(unittest.TestCase):
         self.assertEqual(self.auth.sign_in("a", "battery staple")[0], "ok")
         self.assertFalse(self.auth.check(old, True))
 
+    def test_password_that_cannot_be_saved(self):
+        _, token = self.auth.sign_in("a", "correct horse")
+        with mock.patch.object(self.auth, "_store", side_effect=PermissionError):
+            self.assertEqual(self.auth.change_password("a", token, "correct horse", "battery staple")[0], "failed")
+        self.assertTrue(self.auth.check(token, True))
+        self.assertEqual(self.auth.sign_in("a", "correct horse")[0], "ok")
+
     def test_lock_ends(self):
         for _ in range(auth.MAX_ATTEMPTS):
             self.auth.sign_in("a", "nope")
@@ -511,13 +543,24 @@ class PiholeTest(unittest.TestCase):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/auth":
                     test.logins += 1
-                    ok = body["password"] == "app"
+                    ok = body["password"] in ("app", test.page_password)
                     return self.reply(200 if ok else 401, {"session": {"valid": ok, "sid": test.sid if ok else None}})
                 test.blocking = {"blocking": "enabled" if body["blocking"] else "disabled", "timer": body.get("timer")}
                 self.reply(200, test.blocking)
 
+            def do_PATCH(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if test.read_only:
+                    return self.reply(403, {})
+                test.page_password = body["config"]["webserver"]["api"]["password"]
+                self.reply(200, {})
+
+            def do_DELETE(self):
+                self.reply(200, {})
+
             def log_message(self, *args):
                 pass
+        self.page_password, self.read_only = "correct horse", False
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self.addCleanup(self.http.server_close)
@@ -543,11 +586,24 @@ class PiholeTest(unittest.TestCase):
         self.pihole.set_blocking(True, 0)
         self.assertEqual(self.blocking, {"blocking": "enabled", "timer": None})
 
+    def test_change_the_password_of_its_page(self):
+        self.assertEqual(self.pihole.change_password("something else", "battery staple"), "different")
+        self.read_only = True
+        self.assertEqual(self.pihole.change_password("correct horse", "battery staple"), "failed")
+        self.assertEqual(self.page_password, "correct horse")
+        self.read_only = False
+        self.assertEqual(self.pihole.change_password("correct horse", "battery staple"), "changed")
+        self.assertEqual(self.page_password, "battery staple")
+
     def test_wrong_app_password_is_not_hammered(self):
         self.file.write_text("wrong")
         for _ in range(4):
             self.pihole.refresh()
-        self.assertEqual((self.logins, self.pihole.view), (1, {"state": "refused"}))
+        self.assertEqual((self.logins, self.pihole.view), (1, {"state": "loading"}))     # maybe its settings are changing
+        with mock.patch("pihole.RETRY_LOGIN_SOON", 0):
+            for _ in range(4):
+                self.pihole.refresh()
+        self.assertEqual((self.logins, self.pihole.view), (2, {"state": "refused"}))
         self.file.write_text("app")
         self.pihole.refresh()
         self.assertEqual(self.pihole.view["state"], "ok")
@@ -558,6 +614,7 @@ class PiholeTest(unittest.TestCase):
         self.http.server_close()
         self.pihole.refresh()
         self.assertEqual(self.pihole.view, {"state": "unavailable"})
+        self.assertEqual(self.pihole.change_password("correct horse", "battery staple"), "failed")
         with self.assertRaises(PiholeError):
             self.pihole.set_blocking(True)
 

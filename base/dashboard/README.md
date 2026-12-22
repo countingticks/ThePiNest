@@ -38,7 +38,11 @@ installs anything. A Pi-hole that was already there keeps its own password, unle
 home network unencrypted, so don't use it anywhere else.
 
 To change it, choose "Change password" in the dashboard while signed in. Pi-hole's page gets the new one too, if it had the same
-password. If it's forgotten, choose a new one on the Pi (this also signs everyone out):
+password. It can also be changed in Pi-hole. The dashboard asks Pi-hole when it doesn't know a password, and takes over the new one the first time it's
+used, which signs out everyone else. Until then the old one still opens the dashboard, so sign in there right away if someone else knows it.
+While Pi-hole is down, has no password or uses two-step sign-in, only the last known one works. Passwords that were kept separate stay separate.
+
+If it's forgotten, choose a new one on the Pi (this also signs everyone out):
 
 ```bash
 sudo pinest password admin

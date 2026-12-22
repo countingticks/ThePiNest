@@ -53,6 +53,7 @@ npm --prefix base/dashboard/web run dev
 - The house must never lose internet because of the Pi. Test DNS before switching to it, and switch back if the test fails.
 - `apply` can run any number of times. What it changes must show in `plan()`, so a second run has an empty plan, and must go back with `undo`.
 - Change files only through `Machine.manage`, which remembers what was there.
+- Pi-hole's own files and pages are never changed, so it can be updated at any time. Use its command and its API, and accept only the answers we know.
 - Change Pi-hole's settings only through `write_pihole`, which stops Pi-hole meanwhile. Otherwise a restart can hang for a minute.
 - `doctor` never changes anything, and its report can be shared: no passwords, MAC addresses or names someone looked up.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.

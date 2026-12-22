@@ -363,9 +363,39 @@ class AuthTest(unittest.TestCase):
     def test_password_that_cannot_be_saved(self):
         _, token = self.auth.sign_in("a", "correct horse")
         with mock.patch.object(self.auth, "_store", side_effect=PermissionError):
-            self.assertEqual(self.auth.change_password("a", token, "correct horse", "battery staple")[0], "failed")
+            self.assertEqual(self.auth.change_password("a", token, "correct horse", "battery staple", None)[0], "failed")
         self.assertTrue(self.auth.check(token, True))
         self.assertEqual(self.auth.sign_in("a", "correct horse")[0], "ok")
+
+    def test_a_password_changed_in_pihole_works_here_too(self):
+        in_pihole = "short"
+        self.auth.pihole_accepts = lambda password: password == in_pihole
+        _, old = self.auth.sign_in("a", "correct horse")
+        self.assertEqual(self.auth.sign_in("a", "nope")[0], "wrong")
+        self.assertTrue(self.auth.check(old, True))
+        result, new = self.auth.sign_in("a", "short")
+        self.assertEqual(result, "ok")
+        self.assertTrue(self.auth.check(new, True))
+        self.assertFalse(self.auth.check(old, True), "the others are signed out")
+        self.assertEqual(self.auth.sign_in("a", "correct horse")[0], "wrong")
+        in_pihole = None      # Pi-hole is down
+        self.assertEqual(self.auth.sign_in("a", "short")[0], "ok")
+
+    def test_separate_passwords_stay_separate(self):
+        self.auth.pihole_accepts = lambda password: password == "in pi-hole"
+        self.file.write_text(auth.hash_password("correct horse") + "\nseparate\n")
+        self.assertEqual(self.auth.sign_in("a", "in pi-hole")[0], "wrong")
+        _, token = self.auth.sign_in("a", "correct horse")
+        for told, then in (("failed", "wrong"), ("changed", "ok")):      # once Pi-hole has the same one, they belong together
+            self.assertEqual(self.auth.change_password("a", token, "correct horse", "correct horse", lambda *_: told), ("ok", told))
+            self.assertEqual(self.auth.sign_in("a", "in pi-hole")[0], then)
+
+    def test_guesses_for_pihole_are_limited_too(self):
+        asked = []
+        self.auth.pihole_accepts = asked.append
+        for _ in range(9):
+            self.auth.sign_in("a", "nope")
+        self.assertEqual(len(asked), auth.MAX_ATTEMPTS)
 
     def test_lock_ends(self):
         for _ in range(auth.MAX_ATTEMPTS):
@@ -490,7 +520,7 @@ class PasswordsTest(unittest.TestCase):
         with mock.patch.object(passwords.getpass, "getpass", return_value="correct horse"), \
                 mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
             passwords.set_admin()
-        self.assertTrue(auth.verify_password("correct horse", self.saved["password"]))
+        self.assertTrue(auth.verify_password("correct horse", self.saved["password"].split()[0]))
 
     def test_same_password_for_both(self):
         self.choose("")
@@ -514,10 +544,13 @@ class PasswordsTest(unittest.TestCase):
         self.assertEqual(send("short", True), 1)
         self.assertEqual(self.saved, {})
         self.assertEqual((send("correct horse", False), self.password), (0, "old"))
-        self.assertTrue(auth.verify_password("correct horse", self.saved["password"]))
+        self.assertTrue(self.saved["password"].endswith("\nseparate"))
+        self.assertTrue(auth.verify_password("correct horse", self.saved["password"].split()[0]))
         self.assertEqual((send("battery staplé", True), self.password), (0, "battery staplé"))
+        self.assertNotIn("separate", self.saved["password"])
         self.refuses = True
         self.assertEqual((send("correct horse", True), self.password), (1, "battery staplé"))
+        self.assertTrue(self.saved["password"].endswith("\nseparate"))
 
     def test_pihole_keeps_its_old_password_when_it_fails(self):
         self.refuses = True
@@ -560,8 +593,14 @@ class PiholeTest(unittest.TestCase):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/auth":
                     test.logins += 1
+                    if test.two_step and body["password"] == test.page_password:
+                        return self.reply(400, {"error": {"key": "bad_request"}})
+                    if not test.page_password:       # everything is "valid" then
+                        return self.reply(200, {"session": {"valid": True, "sid": None, "message": "password incorrect"}})
                     ok = body["password"] in ("app", test.page_password)
-                    return self.reply(200 if ok else 401, {"session": {"valid": ok, "sid": test.sid if ok else None}})
+                    kind = "app-password" if body["password"] == "app" else "password"
+                    return self.reply(200 if ok else 401, {"session": {
+                        "valid": ok, "sid": test.sid if ok else None, "message": f"{kind} {'correct' if ok else 'incorrect'}"}})
                 test.blocking = {"blocking": "enabled" if body["blocking"] else "disabled", "timer": body.get("timer")}
                 self.reply(200, test.blocking)
 
@@ -577,7 +616,7 @@ class PiholeTest(unittest.TestCase):
 
             def log_message(self, *args):
                 pass
-        self.page_password, self.read_only = "correct horse", False
+        self.page_password, self.read_only, self.two_step = "correct horse", False, False
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self.addCleanup(self.http.server_close)
@@ -611,6 +650,18 @@ class PiholeTest(unittest.TestCase):
         self.read_only = False
         self.assertEqual(self.pihole.change_password("correct horse", "battery staple"), "changed")
         self.assertEqual(self.page_password, "battery staple")
+
+    def test_only_the_password_of_its_page_is_accepted(self):
+        self.assertTrue(self.pihole.accepts("correct horse"))
+        self.assertFalse(self.pihole.accepts("nope"))
+        self.assertFalse(self.pihole.accepts("app"), "that one is for programs")
+        self.two_step = True
+        self.assertFalse(self.pihole.accepts("correct horse"))
+        self.assertEqual(self.pihole.change_password("correct horse", "battery staple"), "failed")
+        self.two_step, self.page_password = False, ""
+        self.assertFalse(self.pihole.accepts("anything"), "without a password Pi-hole calls everything valid")
+        self.assertEqual(self.pihole.change_password("anything", "battery staple"), "different")
+        self.assertEqual(self.page_password, "")
 
     def test_wrong_app_password_is_not_hammered(self):
         self.file.write_text("wrong")

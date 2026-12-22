@@ -113,7 +113,8 @@ class Dashboard:
         self.history = History(Path(state_dir) / "history.csv")
 
         saved = self._load_state()
-        self.auth = Auth(Path(config_dir) / "password", saved.get("auth"))
+        self.auth = Auth(Path(config_dir) / "password", saved.get("auth"), pihole_accepts=pihole.accepts)
+        self.auth.adopted = lambda: self.log("The admin password was changed in Pi-hole, so it changed here too")
         self.actions = deque(saved.get("actions", []), maxlen=20)   # newest first
         self.pending = None          # a restart that also stops this program
         self.busy = set()            # services being restarted from here
@@ -495,12 +496,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "body"})
         if not MIN_LENGTH <= len(new) <= MAX_LENGTH:
             return self.send_json(400, {"error": "length"})
-        result, value = self.dashboard.auth.change_password(self.address(), self.token(), current, new)
+        result, value = self.dashboard.auth.change_password(self.address(), self.token(), current, new,
+                                                           self.dashboard.pihole.change_password)
         if result != "ok":
             return self.refused(result, value)
         self.dashboard.save()
         self.dashboard.log("Changed the admin password")
-        self.send_json(200, {"ok": True, "pihole": self.dashboard.pihole.change_password(current, new)})
+        self.send_json(200, {"ok": True, "pihole": value})
 
     def read_body(self):
         """The JSON object that was sent, or None if it isn't one."""

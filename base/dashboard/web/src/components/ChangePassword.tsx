@@ -9,7 +9,7 @@ const MIN_LENGTH = 10; // as in server/auth.py
 
 const PIHOLE: Record<PiholeResult, string> = {
   changed: "It works for the dashboard and Pi-hole’s page.",
-  different: "It works for the dashboard. Pi-hole’s page had a different password and keeps it. To use one for both, run this on the Pi: sudo pinest password admin",
+  different: "It works for the dashboard. Pi-hole’s page didn’t have the same password, so nothing changed there. To use one for both, run this on the Pi: sudo pinest password admin",
   failed: "It works for the dashboard, but Pi-hole didn’t take it, so its page probably still has the old one. To try again, run this on the Pi: sudo pinest password admin",
 };
 

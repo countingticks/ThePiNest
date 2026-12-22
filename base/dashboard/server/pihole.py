@@ -90,24 +90,56 @@ class Pihole:
             except (OSError, ValueError):
                 raise PiholeError("unavailable") from None
 
-    def change_password(self, current, new):
-        """Changes the password of Pi-hole's page: "changed", "different" if it had another one, or "failed"."""
+    def _page_session(self, password):
+        """A session with the password of Pi-hole's page, or None if it has another one. The words matter: without a password
+        Pi-hole calls everything valid, and it also takes the app password. PiholeError when it can't tell, such as with
+        two-step sign-in."""
         try:
-            sid = self._http("POST", "/api/auth", {"password": current})["session"]["sid"]
+            session = self._http("POST", "/api/auth", {"password": password})["session"]
+            sid = session["sid"]
+            if session["message"] == "password correct" and sid:
+                return sid
+            if sid:
+                self._end(sid)
+            return None
         except urllib.error.HTTPError as exc:
             exc.close()
-            return "different" if exc.code == 401 else "failed"
+            if exc.code == 401:
+                return None
+            raise PiholeError("unavailable") from None
         except (OSError, ValueError, KeyError, TypeError):
+            raise PiholeError("unavailable") from None
+
+    def _end(self, sid):
+        try:
+            self._http("DELETE", "/api/auth", sid=sid)
+        except (OSError, ValueError):
+            pass
+
+    def accepts(self, password):
+        """Is this the password of Pi-hole's page?"""
+        try:
+            sid = self._page_session(password)
+        except PiholeError:
+            return False
+        if sid:
+            self._end(sid)
+        return bool(sid)
+
+    def change_password(self, current, new):
+        """Changes the password of Pi-hole's page: "changed", "different" if it had another one or none, or "failed"."""
+        try:
+            sid = self._page_session(current)
+        except PiholeError:
             return "failed"
+        if not sid:
+            return "different"
         try:
             self._http("PATCH", "/api/config", {"config": {"webserver": {"api": {"password": new}}}}, sid)
             result = "changed"
         except (OSError, ValueError):
             result = "failed"
-        try:
-            self._http("DELETE", "/api/auth", sid=sid)
-        except (OSError, ValueError):
-            pass
+        self._end(sid)
         return result
 
     # ── What the page shows ───────────────────────────────────────────────

@@ -53,14 +53,22 @@ def set_admin():
             break
     # Nobody knows a random one, so then there's nothing to ask.
     too = FIRST_PIHOLE_PASSWORD.exists() or input("Use it for Pi-hole's page too? [Y/n]: ").strip().lower() not in ("n", "no")
-    save("password", auth.hash_password(password))
+    changed = save_admin(password, too)
     print("Saved for the dashboard. Anyone signed in is signed out.")
-    if not too:
-        return
-    if set_pihole_page(password):
+    if changed:
         print("Saved for Pi-hole's page.")
-    else:
+    elif too:
         print("Pi-hole's page keeps its old password, because Pi-hole didn't take this one. To try again, run this again.")
+
+
+def save_admin(password, pihole_too):
+    """True if Pi-hole's page has it too. Otherwise the dashboard remembers that the two are separate."""
+    hashed = auth.hash_password(password)
+    save("password", f"{hashed}\n{auth.SEPARATE}")
+    if not pihole_too or not set_pihole_page(password):
+        return False
+    save("password", hashed)
+    return True
 
 
 def set_first(pihole_too):
@@ -68,8 +76,7 @@ def set_first(pihole_too):
     password = sys.stdin.buffer.read().decode()
     if not auth.MIN_LENGTH <= len(password) <= auth.MAX_LENGTH:
         return 1
-    save("password", auth.hash_password(password))
-    return 0 if not pihole_too or set_pihole_page(password) else 1
+    return 0 if save_admin(password, pihole_too) == pihole_too else 1
 
 
 # ── Pi-hole ───────────────────────────────────────────────────────────────

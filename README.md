@@ -3,12 +3,33 @@
 A home server that runs on Raspberry Pi: ad blocking for every device at home, encrypted DNS, a home page for your services and a
 dashboard that shows how the Pi is doing.
 
-> **Status: early development.** There is no release yet. The setup has been tested on a plain Debian and on one Raspberry Pi 5. Don't run it on a Pi
-> you depend on.
+![The home page: Pi-hole, the dashboard and a printer, each with a button to open it](docs/images/home.png)
 
 - **Runs at home only.** No ports opened on the router, no account, no paid domain, nothing to install on phones or laptops.
 - **The internet keeps working if the Pi doesn't.** The router stays as the second DNS server.
 - **Apps later.** The base comes first. After it, apps such as a Minecraft server, installed one at a time.
+
+## Install it
+
+You need a **Raspberry Pi 5** with **Raspberry Pi OS (64-bit), based on Debian 13**, and a router whose settings you can open. Starting with an empty SD
+card? [The guide](docs/install.md) begins there.
+
+On the Pi:
+
+```bash
+curl -fLO https://github.com/countingticks/ThePiNest/releases/latest/download/thepinest.tar.gz
+curl -fLO https://github.com/countingticks/ThePiNest/releases/latest/download/thepinest.tar.gz.sha256
+sha256sum -c thepinest.tar.gz.sha256
+tar -xzf thepinest.tar.gz
+sudo ./thepinest/install.sh
+```
+
+It asks a few questions, shows what will change, and only then starts. At the end it prints two changes to make in your router. After that, `pinest doctor`
+checks everything, and your pages are at `http://home.internal`.
+
+![pinest setup asking which blocklists to use](docs/images/setup.png)
+
+> **This is an early version.** It has been tested on one Raspberry Pi 5 over Wi-Fi, and on plain Debian 13. `sudo pinest undo` puts your settings back.
 
 ## What's in it
 
@@ -18,6 +39,8 @@ dashboard that shows how the Pi is doing.
 | [`base/dashboard`](base/dashboard/README.md) | Temperature, memory, services and Pi-hole's numbers. Restarts services that are stuck |
 | `base/pihole`, `base/unbound` | [Pi-hole](https://pi-hole.net), and encrypted DNS lookups for it |
 | [`base/system`](base/system/README.md) | Security updates, and switching off what isn't used |
+
+![The dashboard: every service is running, with the temperature, processor, memory and disk below](docs/images/dashboard.png)
 
 The servers use only Python's standard library. The pages use React, TypeScript and Tailwind CSS, and are served by
 [Caddy](https://caddyserver.com).
@@ -33,6 +56,7 @@ One settings file, [`pinest.toml`](pinest/pinest.example.toml), decides everythi
 | `pinest doctor` | Tests everything, and says how to solve what's wrong |
 | `pinest apply --check` | Shows what would change, changes nothing |
 | `sudo pinest apply` | Applies the settings file after you've edited it. Safe to run again |
+| `sudo pinest update` | Installs the newest release. It never does that by itself, but `pinest doctor` says when there is one |
 | `sudo pinest undo` | Puts back what it changed. Pi-hole and other programs stay installed |
 | `sudo pinest uninstall` | Removes ThePiNest and what it installed. What was there before stays |
 | `sudo pinest password admin` | Sets a new password for the dashboard and Pi-hole |
@@ -56,6 +80,8 @@ To work on it yourself, see [Working on ThePiNest](docs/development.md).
 
 ## License
 
-[MIT](LICENSE). Pi-hole, Unbound, Caddy and the bundled fonts keep their own licenses.
+[MIT](LICENSE). Pi-hole, Unbound and Caddy are installed from their own sources and keep their own licenses. The built pages contain fonts (Geist and
+Source Serif 4, under the SIL Open Font License) and other packages. Their licenses are in the download, in `licenses.md` next to each page, and on
+your Pi at `http://home.internal/licenses.md`.
 
 Raspberry Pi is a trademark of Raspberry Pi Ltd. This project isn't affiliated with Raspberry Pi Ltd or Pi-hole.

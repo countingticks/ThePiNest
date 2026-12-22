@@ -1,0 +1,75 @@
+# Installing ThePiNest
+
+About half an hour, most of it waiting. You need:
+
+- a Raspberry Pi 5 with its power supply. Others haven't been tried yet
+- an SD card of 16 GB or more. A new one, or one whose contents may go
+- a router whose settings you can open, and another computer to work from
+
+A Pi that you already use works too: setup shows everything it will change before it starts. It stops when another program already uses the
+ports for DNS or web pages, and keeps the settings of a Pi-hole that's already there.
+
+## 1. Prepare the card
+
+1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on your computer and start it.
+2. Choose the Raspberry Pi 5, then **Raspberry Pi OS (64-bit)**, then your card. It has to be the current version, based on Debian 13 (trixie).
+3. In its settings, choose a user name and a password, turn on **SSH**, and fill in your Wi-Fi if you don't use a cable. A cable is better: when the
+   Pi's Wi-Fi is slow, so is every lookup in your home.
+4. Write the card, put it in the Pi, and turn the Pi on. The first start takes a few minutes.
+
+## 2. Connect to the Pi
+
+In a terminal on your computer (on Windows: PowerShell), with your own user name instead of `NAME`:
+
+```bash
+ssh NAME@raspberrypi.local
+```
+
+If you chose another hostname in the Imager, use that instead of `raspberrypi`. If the name isn't found, look up the Pi's address in your router and use
+that: `ssh NAME@192.168.1.50`. With a screen and keyboard on the Pi, you can also open a terminal there.
+
+## 3. Download and install
+
+On the Pi, one line at a time. The third one has to say `OK`:
+
+```bash
+curl -fLO https://github.com/countingticks/ThePiNest/releases/latest/download/thepinest.tar.gz
+curl -fLO https://github.com/countingticks/ThePiNest/releases/latest/download/thepinest.tar.gz.sha256
+sha256sum -c thepinest.tar.gz.sha256
+tar -xzf thepinest.tar.gz
+sudo ./thepinest/install.sh
+```
+
+It asks a few questions, and pressing Enter is a good answer to nearly all of them. The password is for the dashboard and Pi-hole. Then it shows what
+will change, and starts after you say so. It takes a few minutes. If your connection drops, it goes on by itself.
+
+![The progress of the installation, step by step](images/installing.png)
+
+## 4. Change your router
+
+At the end it prints two changes for your router, with the exact values. To see them again: `pinest router`. [Your router](router.md) helps you find
+where they go.
+
+Then turn Wi-Fi off and on again on your devices, and restart the Pi if setup asked for it.
+
+## 5. Check
+
+```bash
+pinest doctor
+```
+
+It tests everything, and says how to solve what's wrong. When it finds no problems, open `http://home.internal` on any device at home.
+
+You can delete the download: `rm -r thepinest thepinest.tar.gz*`
+
+## Later
+
+**Updates.** `pinest doctor` says when there's a new version. To install it: `sudo pinest update`. It keeps your settings, and a download that fails or is
+damaged changes nothing. The Pi installs its own security updates, and Pi-hole's are up to you: `sudo pihole -up`.
+
+**Changing something.** Run `sudo pinest setup` again, or edit `/etc/pinest/pinest.toml` and run `sudo pinest apply`.
+
+**When something goes wrong.** Run the same command again: it finishes what was interrupted. Everything it did is in the log: `sudo less /var/log/pinest.log`.
+The log has addresses of your home network in it, but no passwords.
+
+**Removing it.** First take the Pi out of your router's DNS settings, because your devices still ask it for every name. Then: `sudo pinest uninstall`.

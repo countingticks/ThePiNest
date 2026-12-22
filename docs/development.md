@@ -1,18 +1,20 @@
 # Working on ThePiNest
 
 ThePiNest sets up a home server on a Raspberry Pi: Pi-hole, encrypted DNS through Unbound, Caddy, a home page and a dashboard.
-**Status:** early development. `pinest` reads one settings file, generates every config from it, installs everything and can undo it.
+`pinest` reads one settings file, generates every config from it, installs everything and can undo it.
 It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 over Wi-Fi.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `apart.py` runs the work in a process of its own, with a log |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
-| `docs/` | The guide, and this page. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
+| `docs/` | The guide (`install.md`), and this page. Its pictures aren't in the download. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
-| `tests/` | Tests for `pinest/` |
+| `tests/` | Tests for `pinest/`. `tests/debian` installs and updates a release in a clean Debian |
+| `tools/` | `package.sh` makes the release download, `licenses.mjs` collects the licenses of what's in the pages |
+| `.github/workflows` | The same checks on GitHub for every push, and the release |
 | `base/home`, `base/dashboard` | `server/` is a Python API on localhost, `web/` is the page |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
@@ -46,7 +48,19 @@ npm --prefix base/home/web ci                      # exact packages; the same fo
 npm --prefix base/home/web run build               # type-checks and writes web/dist; the same for base/dashboard/web
 python base/dashboard/server/sample.py             # the dashboard's API with made-up data, then:
 npm --prefix base/dashboard/web run dev
+tools/package.sh                                   # out/thepinest.tar.gz, from the last commit and the built pages
+sudo tests/debian/run.sh out/thepinest.tar.gz      # installs, updates and removes it in a clean Debian, on Debian or Ubuntu
 ```
+
+## Making a release
+
+1. Set `VERSION` in `pinest/__init__.py`, commit and push. Wait until the checks on GitHub pass.
+2. Tag that commit with the same number and push the tag: `git tag v0.1.0`, then `git push origin v0.1.0`.
+3. GitHub runs all checks again and makes a draft release with exactly the download it tested. Write what's new, and publish it.
+
+`pinest update` and the commands in the README take the newest published release, so drafts and pre-releases reach nobody. Keep the names
+`thepinest.tar.gz` and `thepinest.tar.gz.sha256`, and the folder `thepinest` in it: installed versions look for those. An installed version also starts
+the new one with `pinest update --finish` and reads what it says, so the lines that `finish()` in `update.py` prints have to stay the same.
 
 ## Rules
 
@@ -62,6 +76,7 @@ npm --prefix base/dashboard/web run dev
 - `blocklists` go through Pi-hole's API. Only lists that `pinest` added are ever removed, and someone's own Pi-hole doesn't get the default one.
 - Change Pi-hole's settings only through `write_pihole`, which stops Pi-hole meanwhile. Otherwise a restart can hang for a minute.
 - `doctor` never changes anything, and its report can be shared: no passwords, MAC addresses or names someone looked up.
+- An update downloads, checks and tries the new version before it touches the installed one. The new version then applies the settings itself.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.
 - Servers listen on localhost and never run as root. Caddy is what the network sees.

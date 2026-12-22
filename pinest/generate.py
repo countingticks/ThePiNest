@@ -9,6 +9,8 @@ RELEASE = PurePosixPath("/opt/pinest")             # the release, with the same 
 GENERATED = PurePosixPath("/etc/pinest/generated")
 PASSWORDS = "/etc/pinest/dashboard"                # the dashboard's two passwords
 USER = "pinest"                                    # runs the dashboard and the watchdog, never as root
+STORE_USER = "pinest-store"                        # runs the apps page
+STORE_UNIT = "pinest-store-work.service"           # what the apps page starts
 UPDATE_UNIT = "pinest-update.service"              # what the dashboard's Update button starts
 NOTE = "Written by pinest from /etc/pinest/pinest.toml. Changes here are overwritten."
 
@@ -36,6 +38,10 @@ def generate(settings, parts):
         DASHBOARD_CONFIG=PASSWORDS,
         WATCHDOG_STATE="/run/pinest-watchdog/state.json")
     files["/etc/polkit-1/rules.d/50-pinest.rules"] = restart_rules(parts, settings.dashboard)
+    if settings.dashboard:
+        files[f"{GENERATED}/apps.json"] = _json({"domain": settings.domain, "apps": [{"id": a.id, "address": a.address} for a in settings.apps]})
+        files[f"{GENERATED}/apps.env"] = _env(STORE_ORIGIN=f"http://apps.{settings.domain}", STORE_DASHBOARD_ORIGIN=f"http://dashboard.{settings.domain}")
+        files["/etc/polkit-1/rules.d/50-pinest-store.rules"] = STORE_RULES
     if settings.security_updates:
         files["/etc/apt/apt.conf.d/20auto-upgrades"] = (
             'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n')
@@ -203,6 +209,22 @@ START_UPDATE = """\
         return polkit.Result.YES;
     }
 """ % UPDATE_UNIT
+
+
+# What was asked for is in a file that this unit checks, see asked.py.
+STORE_RULES = """\
+// %s
+// The apps page may start this one unit, which looks at what was asked for. It can't do anything else.
+polkit.addRule(function (action, subject) {
+    if (subject.user === "%s" &&
+        action.id === "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") === "start" &&
+        action.lookup("unit") === "%s") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+""" % (NOTE, STORE_USER, STORE_UNIT)
 
 
 def restart_rules(parts, update):

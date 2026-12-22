@@ -30,6 +30,7 @@ works() {
   ok "$1: its licenses"             page "$domain" /licenses.md
   ok "$1: home page list"           page "$domain" /api/services
   ok "$1: dashboard"                page "dashboard.$domain" /api/status
+  [ ! -d /opt/pinest/base/apps ] || ok "$1: apps page"  page "apps.$domain" /api/apps
   ok "$1: Pi-hole page"             page "pihole.$domain" /admin/login
   ok "$1: nothing left to do"       nothing_to_do
 }
@@ -50,7 +51,7 @@ pinest apply --any-machine || pinest apply --any-machine      # 0.1.0 sometimes 
 ok "it's version $real" version "$real"
 works installed
 
-if [ "$part" = apps ] || [ "$part" = hostile ] || [ "$part" = every ]; then source /test/apps.sh; else
+if [ "$part" = apps ] || [ "$part" = page ] || [ "$part" = hostile ] || [ "$part" = every ]; then source /test/apps.sh; else
 echo "=== Update"
 # Releases of our own, from a web server here instead of GitHub.
 from_here() { sed -i "s|^NEWEST = .*|NEWEST = \"$site/newest\"|; s|^DOWNLOAD = .*|DOWNLOAD = \"$site\"|" "$1/pinest/update.py"

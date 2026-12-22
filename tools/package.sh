@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the release download from the last commit and the built pages: out/thepinest.tar.gz, and its checksum next to it.
-# First build both pages, see docs/development.md. Works on Linux and in Git Bash.
+# First build the pages, see docs/development.md. Works on Linux and in Git Bash.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -10,8 +10,8 @@ trap 'rm -rf "$stage"' EXIT
 
 # From git, so it has no local files in it, and the line endings and permissions are right everywhere.
 git archive --prefix=thepinest/ HEAD -- install.sh pinest base docs README.md LICENSE \
-  ':!base/home/web/src' ':!base/dashboard/web/src' ':!docs/images' | tar -C "$stage" -xf -
-for page in home dashboard; do
+  ':!base/home/web/src' ':!base/dashboard/web/src' ':!base/apps/web/src' ':!docs/images' | tar -C "$stage" -xf -
+for page in home dashboard apps; do
   dist="base/$page/web/dist"
   [ -f "$dist/index.html" ] && [ -f "$dist/licenses.md" ] || { echo "Build the $page page first: npm --prefix base/$page/web run build"; exit 1; }
   cp -R "$dist" "$stage/thepinest/$dist"

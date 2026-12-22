@@ -15,6 +15,7 @@ ADDED = "/var/lib/pinest/added.json"
 STATE = "/var/lib/pinest/state.json"
 BEFORE = "/var/lib/pinest/before"
 UPDATE = "/var/lib/pinest/update.json"                # how the last update went, for the dashboard
+APP_WORK = "/var/lib/pinest/app-work.json"            # the same for what the apps page asked for
 SECRET = ("setpassword", "webserver.api.app_pwhash")      # what comes after these is never shown or logged
 
 
@@ -143,6 +144,7 @@ class Machine:
     def forget(self):
         self.path(STATE).unlink(missing_ok=True)
         self.path(UPDATE).unlink(missing_ok=True)
+        self.path(APP_WORK).unlink(missing_ok=True)
         shutil.rmtree(self.path(BEFORE), ignore_errors=True)
         self._state = None
 

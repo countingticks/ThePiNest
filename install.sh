@@ -13,7 +13,7 @@ update=no; [ "${1:-}" != --update ] || update=yes
 if [ $update = no ] && [ -e /run/pinest.lock ] && ! flock -s -n /run/pinest.lock true; then
   echo "pinest is still at work here, and finishes by itself. To see how far it is: sudo tail -f /var/log/pinest.log"; exit 1
 fi
-for page in home dashboard; do
+for page in home dashboard apps; do
   [ -f "$here/base/$page/web/dist/index.html" ] || { echo "The $page page isn't built. Use a release download."; exit 1; }
 done
 

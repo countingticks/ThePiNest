@@ -1,4 +1,4 @@
-# The tests, both pages, and a real installation of the download. The release uses the same ones.
+# The tests, the pages, and a real installation of the download. The release uses the same ones.
 name: Checks
 on:
   push:
@@ -27,6 +27,8 @@ jobs:
         working-directory: base/dashboard/server
       - run: python -m unittest
         working-directory: base/home/server
+      - run: python -m unittest
+        working-directory: base/apps/server
       - name: The tests that apps bring along
         run: for tests in apps/*/tests; do python -m unittest discover "$tests"; done
 
@@ -44,9 +46,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Build both pages
+      - name: Build the pages
         run: |
-          for page in home dashboard; do
+          for page in home dashboard apps; do
             npm --prefix base/$page/web ci
             npm --prefix base/$page/web run build
           done

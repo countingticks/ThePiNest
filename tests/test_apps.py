@@ -156,7 +156,9 @@ class SettingsTest(unittest.TestCase):
                 parse(f"{self.TEXT}\n{section}\n")
 
 
-class InstallAppTest(PiTest):
+class AppPiTest(PiTest):
+    """A made-up Pi with ThePiNest, for one app called todo."""
+
     def setUp(self):
         super().setUp()
         self.pi.write(SETTINGS, render(HOME))
@@ -186,6 +188,8 @@ class InstallAppTest(PiTest):
         self.assertEqual(sorted(p.name for p in self.pi.path(f"{CODE}/todo").iterdir()), ["app", "from", "root"])
         self.assertEqual(self.installer().plan(), [])
 
+
+class InstallAppTest(AppPiTest):
     def test_install_and_remove(self):
         before = {p: c for p, c in self.pi.snapshot().items() if "state.json" not in p}
         self.install(address="lists")

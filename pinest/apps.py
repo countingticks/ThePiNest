@@ -524,6 +524,10 @@ def free_address(address, name, settings, listed):
     return ""
 
 
+def memory_limits(machine):
+    return "memory" in (machine.read("/sys/fs/cgroup/cgroup.controllers") or "").split()
+
+
 def in_words(work):
     """For apart.start(): a command that failed is an answer too, and not something unexpected."""
     def run():

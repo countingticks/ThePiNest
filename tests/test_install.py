@@ -235,7 +235,7 @@ class PiTest(unittest.TestCase):
         # The parts without their built pages, which a fresh checkout doesn't have.
         self.root = self.folder / "release"
         shutil.copytree(ROOT / "base", self.root / "base", ignore=shutil.ignore_patterns("node_modules", "dist", "src", "__pycache__"))
-        for page in ("home", "dashboard"):
+        for page in ("home", "dashboard", "apps"):
             (self.root / f"base/{page}/web/dist").mkdir(parents=True, exist_ok=True)
             (self.root / f"base/{page}/web/dist/index.html").write_text("page")
 

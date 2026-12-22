@@ -4,7 +4,7 @@ import re
 import shutil
 
 from . import apps
-from .generate import USER
+from .generate import STORE_USER, USER
 from .install import CADDY_SITES, CADDYFILE, IMPORT, SYSTEMD, Installer, InstallError
 from .machine import CommandError
 
@@ -16,7 +16,7 @@ PIHOLE_LEFT = ("/etc/pihole", "/etc/.pihole", "/opt/pihole", "/var/log/pihole", 
                "/etc/cron.d/pihole", "/etc/logrotate.d/pihole", f"{SYSTEMD}/pihole-FTL.service")
 CADDY_LEFT = ("/var/lib/caddy", "/var/log/caddy", CADDY_SITES)
 UNBOUND_LEFT = ("/var/lib/unbound", *(f"/etc/unbound/unbound_{name}" for name in ("server.key", "server.pem", "control.key", "control.pem")))
-OURS = ("/var/lib/pinest-dashboard", "/etc/pinest", "/var/lib/pinest", "/opt/pinest.new", "/opt/pinest.old",
+OURS = ("/var/lib/pinest-dashboard", "/var/lib/pinest-store", "/etc/pinest", "/var/lib/pinest", "/opt/pinest.new", "/opt/pinest.old",
         "/usr/local/bin/pinest.new", "/usr/local/bin/pinest", "/opt/pinest",
         "/var/log/pinest.log", "/var/log/pinest.log.1")      # the command goes last
 
@@ -134,6 +134,7 @@ class Uninstaller:
         if self.m.run("getent", "group", apps.GROUP)[0]:
             self.m.run("groupdel", apps.GROUP)
         self.remove_user(USER)
+        self.remove_user(STORE_USER)
         for path in OURS:
             self.remove(path)
 

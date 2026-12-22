@@ -119,7 +119,7 @@ class Doctor:
 
     @staticmethod
     def path(part):
-        return {"pihole": "/admin/login", "home": "/api/services", "dashboard": "/api/status"}[part["id"]]
+        return {"pihole": "/admin/login", "home": "/api/services", "dashboard": "/api/status", "apps": "/api/apps"}[part["id"]]
 
     def router(self):
         s = self.s

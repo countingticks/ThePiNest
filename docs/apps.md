@@ -121,7 +121,7 @@ do the same again. Nobody has to approve an app that you only use yourself.
 
 | Command | What it does |
 |---|---|
-| `pinest apps` | What you have, and what you can install |
+| `pinest apps` | What you have, and what you can install. The page `http://apps.home.internal` shows the same |
 | `sudo pinest address todo lists` | Moves it to `http://lists.home.internal` |
 | `sudo pinest remove todo` | Removes it. What you saved in it stays, unless you say otherwise |
 | `sudo journalctl -u pinest-app-todo -n 50` | What it printed |
@@ -131,7 +131,7 @@ do the same again. Nobody has to approve an app that you only use yourself.
 1. Add `author` and `license` to `app.toml`, and the text of the license as `LICENSE`.
 2. Make a pull request that only changes `apps/todo/`. For a new version of it too, with a higher `version`.
 3. GitHub builds the page from your source, installs the app in its closed box, and says whether it works. If something's wrong, change it in the same pull request.
-4. Someone reads the code and accepts it. **That's all:** GitHub publishes it by itself, and some minutes later everyone can run `sudo pinest install todo`.
+4. Someone reads the code and accepts it. **That's all:** GitHub publishes it by itself, and some minutes later everyone can install it, on their page `http://apps.home.internal` or with `sudo pinest install todo`.
 
 Don't add `web/dist` or `node_modules` to the pull request. Git leaves them out by itself. What people get is always built from the source that was read, so:
 

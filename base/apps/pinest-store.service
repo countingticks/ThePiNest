@@ -1,0 +1,42 @@
+[Unit]
+Description=ThePiNest apps page API
+After=network-online.target
+Wants=network-online.target
+# After a crash: wait 5 s and try again, stop after 5 starts within 5 minutes.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/pinest/base/apps/server/server.py
+EnvironmentFile=/etc/pinest/generated/apps.env
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+
+# Not root, and not the dashboard's user. The polkit rule 50-pinest-store.rules lets it start pinest-store-work.service, nothing else.
+User=pinest-store
+# /var/lib/pinest-store: what was asked for last
+StateDirectory=pinest-store
+StateDirectoryMode=0700
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

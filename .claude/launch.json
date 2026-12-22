@@ -30,6 +30,25 @@
         "dev"
       ],
       "port": 5173
+    },
+    {
+      "name": "apps-sample-api",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "base/apps/server/sample.py"
+      ],
+      "port": 9002
+    },
+    {
+      "name": "apps-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "base/apps/web",
+        "run",
+        "dev"
+      ],
+      "port": 5174
     }
   ]
 }

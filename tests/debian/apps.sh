@@ -1,6 +1,7 @@
-# Three parts of inside.sh. every: each app in the repository, and the ones that "pinest new" makes. apps: the real notes, from a list of our own, and newer versions. hostile: an app that tries to get out.
+# Four parts of inside.sh. page: see page.sh. every: each app in the repository, and the ones that "pinest new" makes. apps: the real notes, from a list of our own, and newer versions. hostile: an app that tries to get out.
 echo "=== Apps"
-python3 -m http.server 9099 --bind 127.0.0.1 --directory /release/apps > /dev/null 2>&1 & server=$!
+cp -r /release/apps www      # instead of GitHub
+python3 -m http.server 9099 --bind 127.0.0.1 --directory www > /dev/null 2>&1 & server=$!
 trap 'kill $server' EXIT
 sed -i "s|^PLACE = .*|PLACE = \"$site\"|" /opt/pinest/pinest/store.py
 for _ in {1..20}; do curl -s "$site" > /dev/null && break; sleep 0.3; done
@@ -13,7 +14,8 @@ until_listed() { for _ in {1..30}; do is "$(listed "$1")" "$2" && return; sleep 
 until_answers() { for _ in {1..60}; do curl -s --max-time 5 -o /dev/null --unix-socket "/run/pinest-apps/$1.sock" http://app/ && return; sleep 0.25; done; return 1; }
 install() { pinest install "$@" --yes --any-machine > out.txt 2>&1; }
 
-if [ "$part" = every ]; then
+if [ "$part" = page ]; then source /test/page.sh
+elif [ "$part" = every ]; then
 try_app() {      # what to install, and its id. Installing already fails when it doesn't start
   if install "$1"; then echo "ok    $2: starts in its box"; else echo "FAIL  $2: starts in its box"; cat out.txt; failed=1; return; fi
   address="$(sed -n "/^\[apps.$2\]/,/^\[/s/^address = \"\(.*\)\".*/\1/p" /etc/pinest/pinest.toml)"

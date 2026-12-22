@@ -8,7 +8,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `writing.py` is for people who write an app: `new`, `try` and `pack`. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `asked.py` does what the apps page asked for. `writing.py` is for people who write an app: `new`, `try` and `pack`. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide (`install.md`), and this page. Its pictures aren't in the download. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
@@ -17,13 +17,13 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 | `tests/` | Tests for `pinest/`. `tests/debian` installs and updates a release in a clean Debian, and has an app that tries to break out |
 | `tools/` | `package.sh` makes the release download, `build_apps.py` builds their pages in a closed container, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
 | `.github/workflows` | The same checks on GitHub for every push, the release, and publishing the apps |
-| `base/home`, `base/dashboard` | `server/` is a Python API on localhost, `web/` is the page |
+| `base/home`, `base/dashboard`, `base/apps` | `server/` is a Python API on localhost, `web/` is the page |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
 On the Pi: the release in `/opt/pinest`, settings in `/etc/pinest`, generated files in `/etc/pinest/generated`, and how everything was before
 in `/var/lib/pinest`, for undo. `added.json` there lists what was installed, and stays after undo, for uninstall. `update.json` says how the last update went,
-for the dashboard. During an update, `/opt/pinest.old` is the last version that worked. Installed apps are in `/opt/pinest-apps`, and what people save in them is
+for the dashboard, and `app-work.json` the same about an app, for the apps page. During an update, `/opt/pinest.old` is the last version that worked. Installed apps are in `/opt/pinest-apps`, and what people save in them is
 in `/var/lib/pinest-apps`.
 
 ## part.toml
@@ -47,11 +47,11 @@ permission all come from it.
 ```
 python -m unittest discover tests -t .              # tests for pinest/
 python -m pinest generate pinest/pinest.example.toml out    # writes every generated file into out/, to look at
-cd base/dashboard/server && python -m unittest     # the dashboard's tests; the same in base/home/server
-npm --prefix base/home/web ci                      # exact packages; the same for base/dashboard/web
-npm --prefix base/home/web run build               # type-checks and writes web/dist; the same for base/dashboard/web
+cd base/dashboard/server && python -m unittest     # the dashboard's tests; the same in base/home/server and base/apps/server
+npm --prefix base/home/web ci                      # exact packages; the same for base/dashboard/web and base/apps/web
+npm --prefix base/home/web run build               # type-checks and writes web/dist; the same for the other two
 python base/dashboard/server/sample.py             # the dashboard's API with made-up data, then:
-npm --prefix base/dashboard/web run dev
+npm --prefix base/dashboard/web run dev           # the same in base/apps
 python tools/build_apps.py                         # the pages of apps that need it, with Docker or Podman
 python tools/package_apps.py                       # out/apps: every app, packed, and the list
 tools/package.sh                                   # out/thepinest.tar.gz, from the last commit and the built pages
@@ -109,6 +109,9 @@ When a release doesn't work somewhere, the version before it comes back and appl
   the version that ran before puts itself back. `tests/test_update.py` cuts an update off at every change it makes, and each time the same command has to finish it.
 - The dashboard can only start `pinest-update.service`, which takes nothing from the page. Never give that unit an argument, a file or an address to read
   that the dashboard's user can write.
+- The apps page is a program of its own, with a user of its own, and it can only start `pinest-store-work.service`. That unit reads the request the page wrote, and
+  `asked.py` doesn't trust it: only install, move or remove, an id, an address, and whether the data goes too. Never a path, a web address, a version or a command.
+  `tests/debian/page.sh` tries to get further as the page's user.
 - An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
   Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.
 - Code from an app or its packages only runs in its box, or in the container of `build_apps.py`. Never in a job that may write to the repository.

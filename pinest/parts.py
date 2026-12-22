@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE = ("pihole", "unbound", "home", "caddy", "dashboard")   # folders in base/, in the order the dashboard lists them
+BASE = ("pihole", "unbound", "home", "caddy", "dashboard", "apps")   # folders in base/, in the order the dashboard lists them
 
 ALLOWED = {
     "": {"id", "name", "the", "unit", "port", "check", "restart", "web", "home_page"},
@@ -58,7 +58,7 @@ def base_parts(settings, root=ROOT):
     """The parts of the base that these settings ask for."""
     skip = set()
     if not settings.dashboard:
-        skip.add("dashboard")
+        skip |= {"dashboard", "apps"}      # the apps page needs it for the password
     if not settings.encrypted:
         skip.add("unbound")   # Pi-hole then asks the providers itself
     return [load_part(Path(root) / "base" / name) for name in BASE if name not in skip]

@@ -5,6 +5,7 @@ Anyone at home:
   GET  /api/status            readings, warnings, service states and Pi-hole totals
   GET  /api/history?range=    1h, 24h or 7d
   POST /api/sign-in           {"password": "..."}
+  GET  /api/session           whether someone is signed in. The apps page asks it for its own visitors
 Signed in only (status then also has Pi-hole's lists and recent actions):
   POST /api/sign-out
   POST /api/password          {"current": "...", "new": "..."} also changes Pi-hole's page
@@ -433,6 +434,8 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         if url.path == "/api/status":
             self.send_json(200, self.dashboard.status(self.signed_in()))
+        elif url.path == "/api/session":
+            self.send_json(200, {"signedIn": self.signed_in()})
         elif url.path == "/api/history":
             name = query.get("range", ["1h"])[0]
             if name not in ("1h", "24h", "7d"):
@@ -453,10 +456,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def post(self):
         path = urlsplit(self.path).path
+        body = self.read_body()      # also when it's refused: closing before that can lose the answer
         # Other pages at home (such as Pi-hole's) count as the same site for cookies, so check who's asking.
         if self.headers.get("Origin") not in self.origins:
             return self.send_json(403, {"error": "origin"})
-        body = self.read_body()
         if body is None:
             return self.send_json(400, {"error": "body"})
         if path == "/api/sign-in":

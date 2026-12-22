@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 from . import VERSION, apps
 from . import dns as dns_client
-from .generate import PASSWORDS, PROVIDERS, UPDATE_UNIT, USER, generate, host, pihole_settings
+from .generate import PASSWORDS, PROVIDERS, STORE_UNIT, STORE_USER, UPDATE_UNIT, USER, generate, host, pihole_settings
 from .machine import CommandError, InstallError, failure
 from .parts import ROOT, base_parts
 from .settings import BLOCKLISTS
@@ -50,7 +50,8 @@ SPECIAL = (CADDYFILE, LIGHTDM, CONSOLE_LOGIN)     # changed, not generated
 
 # port: (the program that may already have it, the unit that proves it's ours)
 PORTS = {53: ("pihole-FTL", None), 80: ("caddy", None), 5335: ("unbound", None), 8081: ("pihole-FTL", None),
-         9000: ("python3", "pinest-home"), 9001: ("python3", "pinest-dashboard")}
+         9000: ("python3", "pinest-home"), 9001: ("python3", "pinest-dashboard"),
+         9002: ("python3", "pinest-store")}
 NEEDS_SUDO = "Some of it can only be seen with sudo: sudo pinest apply --check"
 
 
@@ -114,6 +115,8 @@ class Installer:
         if self.settings.dashboard:
             sources[f"{SYSTEMD}/pinest-dashboard.service"] = base / "dashboard/pinest-dashboard.service"
             sources[f"{SYSTEMD}/{UPDATE_UNIT}"] = base / f"dashboard/{UPDATE_UNIT}"
+            sources[f"{SYSTEMD}/pinest-store.service"] = base / "apps/pinest-store.service"
+            sources[f"{SYSTEMD}/{STORE_UNIT}"] = base / f"apps/{STORE_UNIT}"
         if self.settings.encrypted:
             sources[f"{SYSTEMD}/unbound.service.d/pinest.conf"] = base / "unbound/restart.conf"
         files = {path: source.read_text(encoding="utf-8") for path, source in sources.items()}
@@ -301,6 +304,7 @@ class Installer:
         units = {"pinest-home": (self.code("base/home/server"), [f"{lists}/home.env"]), "pinest-watchdog": dashboard}
         if self.settings.dashboard:
             units["pinest-dashboard"] = dashboard
+            units["pinest-store"] = VERSION + self.code("base/apps/server") + self.code("pinest"), [f"{lists}/apps.env"]
         return {name: digest_of(code, *(self.files[p] for p in [*paths, f"{SYSTEMD}/{name}.service"]))
                 for name, (code, paths) in units.items()}
 
@@ -326,7 +330,7 @@ class Installer:
             found.append(f"This needs Raspberry Pi OS based on Debian 13, and this is {release.get('PRETTY_NAME', 'something else')}.")
         if not self.any_machine and not (self.m.read("/proc/device-tree/model") or "").startswith("Raspberry Pi"):
             found.append("This isn't a Raspberry Pi.")
-        for page in ("home", "dashboard"):
+        for page in ("home", "dashboard", "apps"):
             if not (self.root / f"base/{page}/web/dist/index.html").is_file():
                 found.append(f"The {page} page isn't built. Use a release download, or run: npm --prefix base/{page}/web run build")
         free = shutil.disk_usage(self.m.root).free
@@ -587,9 +591,10 @@ class Installer:
         stale = self.stale_files()
         self.stop_apps(stale)
         for path in stale:
-            if path == f"{SYSTEMD}/pinest-dashboard.service":
-                self.m.run("systemctl", "disable", "--now", "pinest-dashboard")
-                self.m.state.get("running", {}).pop("pinest-dashboard", None)
+            if path in (f"{SYSTEMD}/pinest-dashboard.service", f"{SYSTEMD}/pinest-store.service"):
+                name = Path(path).stem
+                self.m.run("systemctl", "disable", "--now", name)
+                self.m.state.get("running", {}).pop(name, None)
             self.m.restore(path)
         if stale:
             self.m.do("systemctl", "daemon-reload")
@@ -637,9 +642,10 @@ class Installer:
                 raise InstallError("Caddy doesn't accept the new sites, so it wasn't changed:\n" + out.strip()[-1500:])
 
     def set_up_apps(self):
-        if not self.m.run("id", "-u", USER)[0]:
-            self.m.do("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
-                      "--shell", "/usr/sbin/nologin", USER)
+        for user in (USER, *([STORE_USER] if self.settings.dashboard else [])):
+            if not self.m.run("id", "-u", user)[0]:
+                self.m.do("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
+                          "--shell", "/usr/sbin/nologin", user)
         if not self.m.run("getent", "group", apps.GROUP)[0]:      # the units below need it, also without any app
             self.m.do("groupadd", "--system", apps.GROUP)
         self.m.do("install", "-d", "-o", "root", "-g", USER, "-m", "0750", str(self.m.path(PASSWORDS)))
@@ -747,13 +753,14 @@ class Installer:
                  f"http://pihole.{s.domain}": (f"pihole.{s.domain}", "/admin/login")}
         if s.dashboard:
             pages["the dashboard"] = (f"dashboard.{s.domain}", "/api/status")
+            pages["the apps page"] = (f"apps.{s.domain}", "/api/apps")
         silent = [name for name, (host, path) in pages.items()
                   if not self.wait_for(lambda: self.http(f"http://127.0.0.1{path}", host) == 200)]
         if not self.wait_for(lambda: self.active("pinest-watchdog"), 5):
             silent.append("the watchdog")
         if silent:
             raise InstallError(f"It's installed, but this doesn't answer yet: {', '.join(silent)}.\n"
-                               "Look at: sudo journalctl -b -n 50 -u pinest-home -u pinest-dashboard -u pinest-watchdog -u caddy")
+                               "Look at: sudo journalctl -b -n 50 -u pinest-home -u pinest-dashboard -u pinest-store -u pinest-watchdog -u caddy")
         # Through the Pi's address: lookups through 127.0.0.1 skip blocking.
         answers = [self.dns.ask(name, server=s.ip) for name in AD_NAMES]
         if any(a and a.blocked for a in answers):
@@ -839,7 +846,7 @@ class Installer:
             m.remember()      # it outlives the state
             self.say("== Home page and dashboard")
             self.stop_apps(m.state.get("files", {}))
-            for name in ("pinest-dashboard", "pinest-watchdog", "pinest-home"):
+            for name in ("pinest-store", "pinest-dashboard", "pinest-watchdog", "pinest-home"):
                 m.run("systemctl", "disable", "--now", name)
             m.state.pop("running", None)
             m.save()

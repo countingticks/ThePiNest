@@ -1,0 +1,16 @@
+id = "apps"
+name = "Apps page"
+the = "the apps page"
+unit = "pinest-store.service"
+check = "http://127.0.0.1:9002/api/apps"
+restart = "The apps themselves keep running. Only the page for installing them is away for a few seconds."
+
+[web]
+subdomain = "apps"
+port = 9002
+files = "web/dist"
+strict = true         # headers that stop other pages from using this one
+
+[home_page]
+name = "Apps"
+description = "See what else the Pi can do, and install it."

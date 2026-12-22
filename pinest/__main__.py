@@ -26,7 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, apart, apps, dns, network, setup, store, terminal, writing
+from . import VERSION, apart, apps, asked, dns, network, setup, store, terminal, writing
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
@@ -73,6 +73,8 @@ def main(args):
                 return need_root() or undo(installer(), "--yes" in args)
             case ["uninstall"] | ["uninstall", "--yes"]:
                 return need_root() or uninstall(any_machine, "--yes" in args)
+            case ["apps", "--asked"] if os.geteuid() == 0:      # only for the apps page
+                return do_asked(installer())
             case ["apps"]:
                 return list_apps(installer())
             case ["install", what, *more] if options(more) is not None:
@@ -184,7 +186,7 @@ def pages(settings, title):
     """Where everything is, and how to sign in."""
     lines = [title, f"  Home page   http://{settings.domain}"]
     if settings.dashboard:
-        lines.append(f"  Dashboard   http://dashboard.{settings.domain}")
+        lines += [f"  Dashboard   http://dashboard.{settings.domain}", f"  Apps        http://apps.{settings.domain}"]
     lines.append(f"  Pi-hole     http://pihole.{settings.domain}")
     if Path(PIHOLE_PASSWORD).exists():
         lines.append(f"Pi-hole has a random password: sudo cat {PIHOLE_PASSWORD}")
@@ -299,6 +301,11 @@ def changer(installer):
     return apps.Changer(installer, SETTINGS, load, lambda machine, settings: Installer(machine, settings, any_machine=installer.any_machine))
 
 
+def do_asked(installer):
+    asked.run(installer, changer(installer))
+    return 0
+
+
 def install_app(installer, what, address=None, sure=False):
     change, settings, machine = changer(installer), installer.settings, installer.m
     own = "/" in what or what.startswith(".") or what.endswith(".tar.gz")
@@ -319,7 +326,7 @@ def install_app(installer, what, address=None, sure=False):
     if before and before != came_from:
         raise InstallError(f"You already have {app.name} from {'your own folder' if before == apps.OWN else 'the repository'}. To change to this one, "
                            f"first run: sudo pinest remove {app.id}. What you saved in it stays.")
-    if not memory_limits(machine):
+    if not apps.memory_limits(machine):
         raise InstallError("Apps need memory limits, and those start working after a restart of the Pi. Run: sudo reboot")
     now = next((a.address for a in settings.apps if a.id == app.id), None)
     address = choose_address(app, address or now or (app.address if sure else None), settings, listed)
@@ -340,10 +347,6 @@ def install_app(installer, what, address=None, sure=False):
 def facts(groups):
     size = max(len(name) for name, _ in groups)
     return "\n".join(f"  {name:<{size}}  {text}" for name, text in groups)
-
-
-def memory_limits(machine):
-    return "memory" in (machine.read("/sys/fs/cgroup/cgroup.controllers") or "").split()
 
 
 def choose_address(app, address, settings, listed):

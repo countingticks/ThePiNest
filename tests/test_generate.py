@@ -76,6 +76,7 @@ class GenerateTest(unittest.TestCase):
     def test_without_the_dashboard(self):
         made = files(replace(OTHER, dashboard=False))
         self.assertNotIn("/etc/caddy/pinest/dashboard.caddy", made)
+        self.assertFalse([path for path in made if "store" in path or "apps." in path])      # the apps page needs it for the password
         self.assertNotIn("dashboard", made["/etc/pinest/generated/home.json"])
         # The watchdog stays, and may restart what's left.
         self.assertNotIn("pinest-dashboard", made["/etc/polkit-1/rules.d/50-pinest.rules"])
@@ -98,6 +99,12 @@ class GenerateTest(unittest.TestCase):
         self.assertTrue(start.startswith('"verb") === "start" &&\n        action.lookup("unit") === "pinest-update.service") {\n        return polkit.Result.YES;'))
         self.assertEqual(rules.count('=== "start"'), 1)
         self.assertNotIn("pinest-update", re.search(r"var units = (.*);", rules)[1])
+
+    def test_the_apps_page_may_start_only_its_own_unit(self):
+        rules = files()["/etc/polkit-1/rules.d/50-pinest-store.rules"]
+        self.assertEqual(re.findall(r'=== "([^"]+)"', rules), ["pinest-store", "org.freedesktop.systemd1.manage-units", "start", "pinest-store-work.service"])
+        self.assertEqual(rules.count("Result.YES"), 1)
+        self.assertIn("polkit.addRule", rules)
 
     def test_an_app_that_is_not_a_website(self):
         made = files(extra=[app()])

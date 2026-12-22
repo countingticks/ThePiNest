@@ -3,7 +3,7 @@
 
     python sample.py            then npm run dev in ../web
 
-The password is "sample-password", or "changed-in-pihole" to see what happens after a change in Pi-hole. Open http://localhost:5173/sample/<scenario> to change what the page shows:
+The password is "sample-password". Open http://localhost:5173/sample/<scenario> to change what the page shows:
 fine, home-down, unanswering, gave-up, starting, hot, problems, warnings, updates, no-pihole, pihole-setup, no-history,
 wont-start (restarts fail), lost (stops answering) and signed-out (ends every session).
 """
@@ -24,7 +24,6 @@ from pihole import PiholeError
 
 GB = 1024 ** 3
 PASSWORD = "sample-password"
-PIHOLE_PASSWORD = "changed-in-pihole"     # as if someone changed it there
 SCENARIOS = {"fine", "home-down", "unanswering", "gave-up", "starting", "hot", "problems", "warnings", "updates", "no-pihole",
              "pihole-setup", "no-history", "wont-start", "lost", "signed-out"}
 HOME_CRASH = """14:25:51 GET /api/services 200
@@ -122,6 +121,7 @@ class SamplePihole:
     def __init__(self, system):
         self.system = system
         self.paused_until = 0.0
+        self.password = PASSWORD
 
     def refresh(self):
         pass
@@ -143,11 +143,16 @@ class SamplePihole:
             "paused": paused, "pausedUntil": self.paused_until if paused else None,
         }
 
-    def accepts(self, password):
-        return password == PIHOLE_PASSWORD and self.system.scenario != "no-pihole"
+    def check_password(self, password):
+        if self.system.scenario == "no-pihole":
+            return None
+        return "right" if password == self.password else "wrong"
 
     def change_password(self, current, new):
-        return {"no-pihole": "failed", "pihole-setup": "different"}.get(self.system.scenario, "changed")
+        if self.system.scenario == "no-pihole":
+            return "unavailable"
+        self.password = new
+        return "changed"
 
     def set_blocking(self, on, seconds=None):
         if self.system.scenario == "no-pihole":

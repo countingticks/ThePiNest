@@ -35,13 +35,13 @@ class Pihole:
 
     # ── Talking to Pi-hole ────────────────────────────────────────────────
 
-    def _http(self, method, path, body=None, sid=None):
+    def _http(self, method, path, body=None, sid=None, timeout=10):
         headers = {"Content-Type": "application/json", "User-Agent": "dashboard"}
         if sid:
             headers["X-FTL-SID"] = sid
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
-        with urllib.request.urlopen(req, timeout=10) as res:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
             return json.loads(res.read() or b"{}")
 
     def _password(self):
@@ -90,25 +90,36 @@ class Pihole:
             except (OSError, ValueError):
                 raise PiholeError("unavailable") from None
 
-    def _page_session(self, password):
-        """A session with the password of Pi-hole's page, or None if it has another one. The words matter: without a password
-        Pi-hole calls everything valid, and it also takes the app password. PiholeError when it can't tell, such as with
-        two-step sign-in."""
+    def check_password(self, password):
+        """Is it the password of Pi-hole's page? "right", "wrong", "none" if Pi-hole has no password, or None if it can't tell."""
+        answer, sid = self._try_page(password)
+        if sid:
+            self._end(sid)
+        return "right" if answer == "two-step" else answer
+
+    def _try_page(self, password):
+        """(answer, session). Only answers we know count, so an update of Pi-hole can't open or lock anything. The words matter:
+        without a password Pi-hole calls everything valid, and it also takes the app password."""
         try:
-            session = self._http("POST", "/api/auth", {"password": password})["session"]
-            sid = session["sid"]
-            if session["message"] == "password correct" and sid:
-                return sid
+            session = self._http("POST", "/api/auth", {"password": password}, timeout=5)["session"]
+            sid, message = session["sid"], session["message"]
             if sid:
-                self._end(sid)
-            return None
+                return "right" if message == "password correct" else "wrong", sid
+            return "none" if session["valid"] else None, None
         except urllib.error.HTTPError as exc:
-            exc.close()
-            if exc.code == 401:
-                return None
-            raise PiholeError("unavailable") from None
+            try:
+                with exc:
+                    body = json.loads(exc.read())
+                if exc.code == 401 and body["session"]["message"] == "password incorrect":
+                    return "wrong", None
+                # It checks the password first, so it only asks for the code when that was right.
+                if exc.code == 400 and body["error"]["message"].startswith("No 2FA token"):
+                    return "two-step", None
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
         except (OSError, ValueError, KeyError, TypeError):
-            raise PiholeError("unavailable") from None
+            pass
+        return None, None
 
     def _end(self, sid):
         try:
@@ -116,29 +127,21 @@ class Pihole:
         except (OSError, ValueError):
             pass
 
-    def accepts(self, password):
-        """Is this the password of Pi-hole's page?"""
-        try:
-            sid = self._page_session(password)
-        except PiholeError:
-            return False
-        if sid:
-            self._end(sid)
-        return bool(sid)
-
     def change_password(self, current, new):
-        """Changes the password of Pi-hole's page: "changed", "different" if it had another one or none, or "failed"."""
-        try:
-            sid = self._page_session(current)
-        except PiholeError:
-            return "failed"
-        if not sid:
-            return "different"
+        """Changes the password of Pi-hole's page. "changed", or "none" if it has no password. Otherwise nothing changed:
+        "two-step", or "unavailable"."""
+        answer, sid = self._try_page(current)
+        if answer in ("none", "two-step"):
+            return answer
+        if answer != "right":
+            if sid:
+                self._end(sid)
+            return "unavailable"
         try:
             self._http("PATCH", "/api/config", {"config": {"webserver": {"api": {"password": new}}}}, sid)
             result = "changed"
         except (OSError, ValueError):
-            result = "failed"
+            result = "unavailable"
         self._end(sid)
         return result
 

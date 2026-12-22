@@ -58,7 +58,7 @@ def set_admin():
     if changed:
         print("Saved for Pi-hole's page.")
     elif too:
-        print("Pi-hole's page keeps its old password, because Pi-hole didn't take this one. To try again, run this again.")
+        print("Pi-hole's page keeps its old password, because Pi-hole didn't take this one. So they're separate now. To try again, run this again.")
 
 
 def save_admin(password, pihole_too):

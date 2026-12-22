@@ -37,10 +37,9 @@ only restart the units in its list, and the Pi.
 installs anything. A Pi-hole that was already there keeps its own password, unless you say otherwise. At least 10 characters. It crosses the
 home network unencrypted, so don't use it anywhere else.
 
-To change it, choose "Change password" in the dashboard while signed in. Pi-hole's page gets the new one too, if it had the same
-password. It can also be changed in Pi-hole. The dashboard asks Pi-hole when it doesn't know a password, and takes over the new one the first time it's
-used, which signs out everyone else. Until then the old one still opens the dashboard, so sign in there right away if someone else knows it.
-While Pi-hole is down, has no password or uses two-step sign-in, only the last known one works. Passwords that were kept separate stay separate.
+Change it in the dashboard ("Change password") or in Pi-hole: it's always the same one, and Pi-hole decides what it is. The dashboard asks
+Pi-hole at every sign-in, and changes the password in both places or not at all. It has a copy for when Pi-hole is down, so you can still
+sign in and restart it. With two-step sign-in in Pi-hole, change the password there. Passwords that were kept separate in the setup stay separate.
 
 If it's forgotten, choose a new one on the Pi (this also signs everyone out):
 

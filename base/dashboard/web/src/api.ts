@@ -26,7 +26,7 @@ export const post = <T = { ok: boolean }>(url: string, body: object = {}) =>
   );
 
 /** What happened to the password of Pi-hole's page. */
-export type PiholeResult = "changed" | "different" | "failed";
+export type PiholeResult = "changed" | "none" | "separate";
 
 export const changePassword = (current: string, next: string) =>
   post<{ pihole: PiholeResult }>("/api/password", { current, new: next });

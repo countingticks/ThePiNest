@@ -7,7 +7,7 @@ Anyone at home:
   POST /api/sign-in           {"password": "..."}
 Signed in only (status then also has Pi-hole's lists and recent actions):
   POST /api/sign-out
-  POST /api/password          {"current": "...", "new": "..."} also changes Pi-hole's page, if it had the same password
+  POST /api/password          {"current": "...", "new": "..."} also changes Pi-hole's page
   GET  /api/logs?service=     last 100 lines of one service
   POST /api/restart           {"service": "<id from the list>"}
   POST /api/restart-pi        {}
@@ -113,7 +113,7 @@ class Dashboard:
         self.history = History(Path(state_dir) / "history.csv")
 
         saved = self._load_state()
-        self.auth = Auth(Path(config_dir) / "password", saved.get("auth"), pihole_accepts=pihole.accepts)
+        self.auth = Auth(Path(config_dir) / "password", saved.get("auth"), ask_pihole=pihole.check_password)
         self.auth.adopted = lambda: self.log("The admin password was changed in Pi-hole, so it changed here too")
         self.actions = deque(saved.get("actions", []), maxlen=20)   # newest first
         self.pending = None          # a restart that also stops this program
@@ -490,7 +490,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(401 if result == "wrong" else 503, {"error": result})
 
     def change_password(self, body):
-        """The dashboard's password, and Pi-hole's page too if it had the same one."""
+        """The password of the dashboard and Pi-hole's page."""
         current, new = body.get("current"), body.get("new")
         if not is_text(current) or not is_text(new):
             return self.send_json(400, {"error": "body"})
@@ -498,6 +498,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "length"})
         result, value = self.dashboard.auth.change_password(self.address(), self.token(), current, new,
                                                            self.dashboard.pihole.change_password)
+        if result == "failed":
+            return self.send_json(503, {"error": value})
         if result != "ok":
             return self.refused(result, value)
         self.dashboard.save()

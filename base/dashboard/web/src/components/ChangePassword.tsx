@@ -7,10 +7,16 @@ import { Link } from "@/nav";
 
 const MIN_LENGTH = 10; // as in server/auth.py
 
-const PIHOLE: Record<PiholeResult, string> = {
+const DONE: Record<PiholeResult, string> = {
   changed: "It works for the dashboard and Pi-hole’s page.",
-  different: "It works for the dashboard. Pi-hole’s page didn’t have the same password, so nothing changed there. To use one for both, run this on the Pi: sudo pinest password admin",
-  failed: "It works for the dashboard, but Pi-hole didn’t take it, so its page probably still has the old one. To try again, run this on the Pi: sudo pinest password admin",
+  none: "It works for the dashboard. Pi-hole’s page has no password, and that stays so.",
+  separate: "It works for the dashboard. Pi-hole’s page keeps its own password, as chosen in the setup.",
+};
+
+/** Why nothing was changed. */
+const FAILED: Record<string, string> = {
+  unavailable: "Pi-hole didn’t take it, so nothing was changed. Try again when Pi-hole is running.",
+  "two-step": "Pi-hole uses two-step sign-in, so change it on Pi-hole’s own page. The dashboard then uses the new one too.",
 };
 
 type Problem = { field?: "current" | "new" | "again"; text: string };
@@ -48,8 +54,8 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
       if (body.error === "wrong") show({ field: "current", text: "Wrong password" });
       else if (code === 429) show({ text: lockedText(body.seconds) });
       else if (body.error === "length") show({ field: "new", text: "That password is too long" });
-      else if (code) show({ text: "The Pi couldn’t save it, so nothing was changed." });
-      else show({ text: "The Pi didn’t answer. If the old password no longer works, the new one was saved." });
+      else if (body.error && FAILED[body.error]) show({ text: FAILED[body.error] });
+      else show({ text: "Something went wrong. If the old password no longer works, the new one was saved." });
     }
     setBusy(false);
   };
@@ -58,7 +64,7 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
     return (
       <AdminPage title="Password changed">
         <div role="status">
-          <PageText>{PIHOLE[done]}</PageText>
+          <PageText>{DONE[done]}</PageText>
           <PageText>Other devices that were signed in to the dashboard are signed out.</PageText>
         </div>
         <Link href="/" className={cn(buttonVariants(), "mt-7 w-full")}>
@@ -69,7 +75,7 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
   }
   return (
     <AdminPage title="Change password">
-      <PageText>For the dashboard, and for Pi-hole’s page if it has the same one.</PageText>
+      <PageText>For the dashboard and Pi-hole’s page.</PageText>
       <form onSubmit={submit}>
         <AdminName />
         <PasswordField ref={current} id="current" label="Current password" autoComplete="current-password" autoFocus error={error("current")} />

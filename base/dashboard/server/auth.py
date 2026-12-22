@@ -15,6 +15,7 @@ LOCK_FOR = 5 * 60          # ...within this many seconds lock sign-in for as lon
 MIN_LENGTH = 10
 MAX_LENGTH = 200
 
+RETRY_AFTER = 1            # seconds
 SEPARATE = "separate"      # second line of the password file: Pi-hole's page has another password, on purpose
 
 N, R, P = 2 ** 15, 8, 1    # scrypt cost: about 32 MB and a tenth of a second on the Pi
@@ -39,9 +40,9 @@ def verify_password(password, stored):
 
 
 class Auth:
-    def __init__(self, password_file, saved=None, clock=time.time, pihole_accepts=lambda password: False):
+    def __init__(self, password_file, saved=None, clock=time.time, ask_pihole=lambda password: None):
         self.password_file = Path(password_file)
-        self.pihole_accepts = pihole_accepts
+        self.ask_pihole = ask_pihole         # see Pihole.check_password
         self.adopted = None                  # called after taking over a password that was changed in Pi-hole
         self.clock = clock
         self.lock = threading.Lock()
@@ -100,28 +101,42 @@ class Auth:
         wait = self._locked_for(address)
         if wait:
             return "locked", wait
-        if len(password) > MAX_LENGTH or not (verify_password(password, stored) or self._changed_in_pihole(password)):
+        if len(password) > MAX_LENGTH or not self._is_right(password, stored):
             self.failures.setdefault(address, []).append(self.clock())
             wait = self._locked_for(address)
             return ("locked", wait) if wait else ("wrong", None)
         self.failures.pop(address, None)
         return "ok", None
 
-    def _changed_in_pihole(self, password):
-        """One password for both: if someone changed it in Pi-hole, it becomes the dashboard's too. Pi-hole decides how long
-        it must be. While Pi-hole doesn't answer, only the last known one works."""
-        if SEPARATE in self._lines()[1:] or not self.pihole_accepts(password):
-            return False
+    def _is_right(self, password, stored):
+        """There's one password, and Pi-hole decides what it is: it may have been changed there. The one stored here is for
+        when Pi-hole can't tell, so that a broken Pi-hole can be restarted, and for passwords kept separate on purpose."""
+        known = verify_password(password, stored)
+        if self.is_separate():
+            return known
+        answer = self.ask_pihole(password)
+        if known and answer == "wrong":
+            time.sleep(RETRY_AFTER)          # Pi-hole refuses everything for a moment while its settings change
+            answer = self.ask_pihole(password)
+        if answer == "right":
+            if not known:
+                self._take_over(password)
+            return True
+        return known and answer != "wrong"
+
+    def _take_over(self, password):
         with self.lock:
             try:
                 self._store(hash_password(password))
             except OSError as exc:
                 print("saving the password failed:", repr(exc), flush=True)
-                return False
+                return
             self._end_sessions_if_password_changed()
         if self.adopted:
             self.adopted()
-        return True
+
+    def is_separate(self):
+        return SEPARATE in self._lines()[1:]
 
     def sign_in(self, address, password):
         """Like _try_password, with a token when it's "ok"."""
@@ -135,27 +150,27 @@ class Auth:
             self.sessions[self._key(token)] = self.clock()
         return "ok", token
 
-    def change_password(self, address, token, current, new, tell_pihole):
-        """Like _try_password, or ("failed", None) if it can't be saved. Only this session stays signed in.
-        When it's "ok", the value is what tell_pihole(current, new) returned."""
+    def change_password(self, address, token, current, new, change_pihole):
+        """Like _try_password, or ("failed", why). Pi-hole's page and the dashboard change together or not at all, unless
+        they're separate. Only this session stays signed in."""
         with self.check_lock:
             result, value = self._try_password(address, current)
             if result != "ok":
                 return result, value
+            separate = self.is_separate()
+            told = "separate" if separate else change_pihole(current, new)
+            if told not in ("changed", "none", "separate"):
+                return "failed", told
             hashed = hash_password(new)
             with self.lock:
                 try:
-                    self._store(hashed, separate=True)
+                    self._store(hashed, separate)
                 except OSError as exc:
+                    # If Pi-hole has the new one already, the next sign-in brings it here.
                     print("saving the password failed:", repr(exc), flush=True)
-                    return "failed", None
+                    return "failed", "save"
                 self.fingerprint = self._fingerprint()
                 self.sessions = {self._key(token): self.clock()}
-            # Separate until Pi-hole has it too, or its old password would come back here.
-            told = tell_pihole(current, new)
-            if told == "changed":
-                with self.lock:
-                    self._store(hashed)
         return "ok", told
 
     def _store(self, hashed, separate=False):

@@ -307,6 +307,11 @@ class Installer:
             steps.append(NEEDS_SUDO)
         return steps
 
+    # What apply and undo say at the start of each step, and about how long each takes compared to the others.
+    STEPS = (("Programs", 5), ("Encrypted DNS", 1), ("Pi-hole", 8), ("Web server", 1), ("Home page and dashboard", 2),
+             ("The Pi itself", 1), ("Last checks", 1))
+    UNDO_STEPS = (("Home page and dashboard", 1), ("Pi-hole", 2), ("The rest", 1))
+
     # ── Apply ─────────────────────────────────────────────────────────────
 
     def apply(self):
@@ -314,10 +319,9 @@ class Installer:
         if found:
             raise InstallError("Nothing was changed, because:\n" + "\n".join(f"  - {p}" for p in found))
         try:
-            for title, step in (("Programs", self.install_programs), ("Encrypted DNS", self.set_up_unbound),
-                                ("Pi-hole", self.set_up_pihole), ("Web server", self.set_up_caddy),
-                                ("Home page and dashboard", self.set_up_apps), ("The Pi itself", self.set_up_system),
-                                ("Last checks", self.last_checks)):
+            for (title, _), step in zip(self.STEPS, (
+                    self.install_programs, self.set_up_unbound, self.set_up_pihole, self.set_up_caddy, self.set_up_apps,
+                    self.set_up_system, self.last_checks), strict=True):
                 self.say(f"== {title}")
                 step()
         except CommandError as exc:
@@ -420,6 +424,7 @@ class Installer:
             script = str(Path(folder) / "basic-install.sh")
             self.m.do("curl", "-fsSL", "--proto", "=https", "-o", script, PIHOLE_INSTALLER, timeout=120)
             self.m.do("bash", script, "--unattended", timeout=1800)
+        self.say("Getting the blocklist")
         self.m.do("/opt/pihole/gravity.sh", "--addadlist", BLOCKLIST)
         self.m.do("pihole", "-g", timeout=900)
         password = secrets.token_urlsafe(12)

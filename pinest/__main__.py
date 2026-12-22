@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import dns, network, setup
+from . import dns, network, setup, terminal
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
@@ -76,6 +76,7 @@ def need_root():
 def run_setup(any_machine):
     machine = Machine()
     notes = []
+    questions = terminal.ColourfulQuestions() if terminal.capable() else setup.Questions()
 
     def set_password(chosen, pihole_too):
         if first_password(chosen, pihole_too):
@@ -83,23 +84,32 @@ def run_setup(any_machine):
         elif not pihole_too:
             notes.append("Pi-hole's page keeps its own password.")
     try:
-        installer = setup.run(machine, lambda s: Installer(machine, s, any_machine=any_machine), load, setup.Questions(), dns,
+        installer = setup.run(machine, lambda s: Installer(machine, s, any_machine=any_machine), load, questions, dns,
                               set_password)
     except KeyboardInterrupt:
         print("\nStopped. If it had already started changing things, go on with: sudo pinest setup")
         return 1
     except InstallError as exc:
-        print(f"\n{exc}\n\nWhen that's solved, go on with: sudo pinest setup")
+        show(f"\n{exc}\n\nWhen that's solved, go on with: sudo pinest setup")
         return 1
     settings = installer.settings
-    print("\nThe Pi is ready. Now the router.\n")
+    show("\nThe Pi is ready. Now the router.\n")
     router(machine, settings)
-    print(pages(settings, "After that, your pages are at:"))
-    for line in notes:
-        print(line)
+    show("\n".join([pages(settings, "After that, your pages are at:"), *notes]))
     if installer.restart_needed:
-        print("Restart the Pi once, for the settings that need it: sudo reboot")
+        show("Restart the Pi once, for the settings that need it: sudo reboot")
     return 0
+
+
+def show(text):
+    print(terminal.paint(text) if terminal.capable() else text)
+
+
+def work(installer, run, title, steps):
+    if terminal.capable():
+        terminal.run_steps(installer, run, title, steps)
+    else:
+        run()
 
 
 def pages(settings, title):
@@ -119,13 +129,13 @@ def pages(settings, title):
 
 def router(machine, settings):
     mac = next((c.mac for c in network.cards(machine) if c.name == settings.interface), "")
-    print(network.router_steps(settings, mac, network.second_dns(settings, dns)))
+    show(network.router_steps(settings, mac, network.second_dns(settings, dns)))
     return 0
 
 
 def doctor(installer):
     found = Doctor(installer).run()
-    print(report(found))
+    show(report(found))
     return 1 if any(level == PROBLEM for level, _, _ in found) else 0
 
 
@@ -145,8 +155,8 @@ def check(installer):
 
 
 def apply(installer):
-    installer.apply()
-    print(pages(installer.settings, "\nDone. Once your devices use the Pi for DNS, your pages are at:"))
+    work(installer, installer.apply, "Applying", installer.STEPS)
+    show(pages(installer.settings, "\nDone. Once your devices use the Pi for DNS, your pages are at:"))
     if installer.restart_needed:
         print("To finish, restart the Pi: sudo reboot")
     return 0
@@ -158,7 +168,7 @@ def undo(installer, sure):
     if not sure and input("Go on? Type yes: ").strip().lower() != "yes":
         print("Nothing was changed.")
         return 1
-    installer.undo()
+    work(installer, installer.undo, "Undoing", installer.UNDO_STEPS)
     if installer.pihole_moved():
         print(f"\nPi-hole still works. Its page is at http://{installer.settings.ip}:8081/admin")
     print("\nUndone. To remove what's left: sudo rm -r /opt/pinest /etc/pinest /var/lib/pinest-dashboard /usr/local/bin/pinest")

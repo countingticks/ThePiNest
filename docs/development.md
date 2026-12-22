@@ -8,7 +8,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `machine.py` does every change to files and services. `setup.py` asks the questions, `network.py` finds the address and router, `doctor.py` tests and advises |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `machine.py` does every change to files and services. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide, and this page. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
@@ -62,5 +62,6 @@ npm --prefix base/dashboard/web run dev
 - Nobody should end up with a password they've never seen: `setup` asks for it before installing. A page can't, because anyone on the network could be first.
 - No passwords, tokens or personal details in the repository. Passwords go in files on the Pi that only root and their service can read.
 - Lookups through `127.0.0.1` skip ad blocking. To test blocking, ask the Pi's network address.
+- The questions work in every terminal: `setup.py` has them in plain text, and `terminal.py` only changes how they look. A new question needs a `label` for it.
 - Pages: plain rows instead of card grids, colour only when it means something, no emojis, fonts bundled and never loaded from the web.
 - Files that go to the Pi keep LF line endings.

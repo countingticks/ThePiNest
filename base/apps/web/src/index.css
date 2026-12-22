@@ -12,7 +12,6 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-muted: var(--muted);
@@ -22,11 +21,7 @@
   --color-line: var(--line);
   --color-ring: var(--ring);
 
-  --color-band: var(--band);
   --color-panel: var(--panel);
-  --color-over: var(--over);
-  --color-idle: var(--idle);
-  --color-logs: var(--logs);
 
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -40,7 +35,6 @@
   --foreground: #faf9f5;
   --card: #ffffff;
   --card-foreground: #141413;
-  --popover: #30302e;
   --primary: #faf9f5;
   --primary-foreground: #141413;
   --muted: rgb(250 249 245 / 0.1);
@@ -50,17 +44,12 @@
   --line: rgb(250 249 245 / 0.3);
   --ring: #d97757;
 
-  --band: #262624;
   --panel: #ebc9b8;
-  --over: #f0a58a;
-  --idle: #d5d3ca;
-  --logs: #f5f3ec;
 }
 
 /* White surfaces on the dark page (the service list, its menus and dialogs) swap the shared tokens. */
 .surface-light {
   --foreground: #141413;
-  --popover: #ffffff;
   --primary: #141413;
   --primary-foreground: #faf9f5;
   --muted: #f0eee6;

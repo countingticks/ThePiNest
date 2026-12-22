@@ -3,7 +3,7 @@
 A home server that runs on Raspberry Pi: ad blocking for every device at home, encrypted DNS, a home page for your services and a
 dashboard that shows how the Pi is doing.
 
-> **Status: early development.** There is no release yet, and the setup has only been tested on a plain Debian, not on a real Pi. Don't run it on a Pi
+> **Status: early development.** There is no release yet. The setup has been tested on a plain Debian and on one Raspberry Pi 5. Don't run it on a Pi
 > you depend on.
 
 - **Runs at home only.** No ports opened on the router, no account, no paid domain, nothing to install on phones or laptops.

@@ -7,7 +7,7 @@ dashboard that shows how the Pi is doing.
 
 - **Runs at home only.** No ports opened on the router, no account, no paid domain, nothing to install on phones or laptops.
 - **The internet keeps working if the Pi doesn't.** The router stays as the second DNS server.
-- **Apps later.** The base comes first. After it, apps such as a Minecraft server, installed one at a time.
+- **Room for apps.** Install them from a page in your browser. Each one is kept away from the Pi and your network. The list is still empty, but you can write your own.
 
 ## Install it
 
@@ -37,6 +37,7 @@ checks everything, and your pages are at `http://home.internal`.
 |---|---|
 | [`base/home`](base/home/README.md) | The home page: every service, whether it answers, and a link to it |
 | [`base/dashboard`](base/dashboard/README.md) | Temperature, memory, services and Pi-hole's numbers. Restarts services that are stuck, and updates ThePiNest |
+| `base/apps` | The apps page: installs, updates and removes apps |
 | `base/pihole`, `base/unbound` | [Pi-hole](https://pi-hole.net), and encrypted DNS lookups for it |
 | [`base/system`](base/system/README.md) | Security updates, and switching off what isn't used |
 
@@ -57,6 +58,7 @@ One settings file, [`pinest.toml`](pinest/pinest.example.toml), decides everythi
 | `pinest apply --check` | Shows what would change, changes nothing |
 | `sudo pinest apply` | Applies the settings file after you've edited it. Safe to run again |
 | `sudo pinest update` | Installs the newest release, and goes back if that doesn't work. The dashboard says when there is one, and has a button for it |
+| `pinest apps` | Lists the apps you have, and the ones you can install |
 | `sudo pinest undo` | Puts back what it changed. Pi-hole and other programs stay installed |
 | `sudo pinest uninstall` | Removes ThePiNest and what it installed. What was there before stays |
 | `sudo pinest password admin` | Sets a new password for the dashboard and Pi-hole |
@@ -76,7 +78,7 @@ blocklists = [
 
 Lists you add on Pi-hole's own page work too, and stay when you change these. But only the ones in this file come back after a new installation.
 
-To write an app for it, see [Writing an app](docs/apps.md). Apps come with version 0.3.0. To work on it yourself, see [Working on ThePiNest](docs/development.md).
+To write an app for it, see [Writing an app](docs/apps.md). To work on it yourself, see [Working on ThePiNest](docs/development.md).
 
 ## Built on the work of others
 

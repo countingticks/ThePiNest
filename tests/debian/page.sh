@@ -32,7 +32,7 @@ ok "and it answers" bash -c "curl -s --resolve paper.$domain:80:127.0.0.1 http:/
 ok "writing something" is "$(at paper /api/notes -H "Origin: http://paper.$domain" -d '{"text": "Milk"}' -o /dev/null -w '%{http_code}')" 201
 works "with an app from the page"
 
-mkdir -p newer && tar -xzf www/notes-*.tar.gz -C newer && sed -i 's/1.0.0/1.1.0/' newer/app.toml
+mkdir -p newer && tar -xzf www/notes-*.tar.gz -C newer && sed -i 's/1.0.1/1.1.0/' newer/app.toml
 python3 - <<'PY'
 import json, sys; sys.path.insert(0, "/opt/pinest")
 from pathlib import Path

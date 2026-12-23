@@ -2,6 +2,9 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/source-serif-4/opsz.css";
 
+/* Chosen with the button in the menu, see theme.ts. Never what the device is set to. */
+@custom-variant dark (&:where([data-pinest-theme="dark"], [data-pinest-theme="dark"] *));
+
 /* From here on it's the layout for phones. The drawing moves in with the window before that. */
 @custom-variant phone (@media (max-width: 760px));
 
@@ -31,7 +34,7 @@
   --color-deep: var(--deep);
 }
 
-/* Under the ground it's always dark. The landscape and the cards have their own colours, and follow the device. */
+/* Under the ground it's always dark. The landscape and the cards have their own colours, for light and dark. */
 :root {
   --background: #141413;
   --foreground: #faf9f5;
@@ -83,7 +86,7 @@
   --destructive-foreground: #ffffff;
   --broken: #fbede7;
   --logs: #f5f3ec;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
 /* Nobody answers: the colour goes out of the landscape. */
@@ -99,42 +102,41 @@
   --deep: #282521;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root, .nobody {
-    --primary: #c9694b;
-    --sky: #2b2925;
-    --hill-far: #312f2a;
-    --hill-near: #38352f;
-    --sky-ink: #faf9f5;
-    --sky-soft: #c4c1b7;
-    --sky-track: rgb(250 249 245 / 0.16);
-    --soil-1: #322e29;
-    --soil-2: #2c2824;
-    --soil-3: #26221f;
-    --soil-4: #201d1a;
-    --deep: #1b1917;
+:root[data-pinest-theme="dark"], [data-pinest-theme="dark"] .nobody {
+  --primary: #c9694b;
+  --sky: #2b2925;
+  --hill-far: #312f2a;
+  --hill-near: #38352f;
+  --sky-ink: #faf9f5;
+  --sky-soft: #c4c1b7;
+  --sky-track: rgb(250 249 245 / 0.16);
+  --soil-1: #322e29;
+  --soil-2: #2c2824;
+  --soil-3: #26221f;
+  --soil-4: #201d1a;
+  --deep: #1b1917;
 
-    --outline: #ede9df;
-    --wall: #201f1c;
-    --leaf: #4f5f3c;
-    --door: #c9694b;
-    --unlit: #3a3833;
-    --case: #4b5f59;
-  }
+  --outline: #ede9df;
+  --wall: #201f1c;
+  --leaf: #4f5f3c;
+  --door: #c9694b;
+  --unlit: #3a3833;
+  --case: #4b5f59;
+}
 
-  .surface {
-    --card: #262624;
-    --popover: #30302e;
-    --foreground: #faf9f5;
-    --muted-foreground: #b0aea5;
-    --muted: #3b3a36;
-    --border: rgb(250 249 245 / 0.13);
-    --input: rgb(250 249 245 / 0.42);
-    --destructive: #f0a58a;
-    --destructive-foreground: #141413;
-    --broken: #3a2822;
-    --logs: #1b1b19;
-  }
+[data-pinest-theme="dark"] .surface {
+  --card: #262624;
+  --popover: #30302e;
+  --foreground: #faf9f5;
+  --muted-foreground: #b0aea5;
+  --muted: #3b3a36;
+  --border: rgb(250 249 245 / 0.13);
+  --input: rgb(250 249 245 / 0.42);
+  --destructive: #f0a58a;
+  --destructive-foreground: #141413;
+  --broken: #3a2822;
+  --logs: #1b1b19;
+  color-scheme: dark;
 }
 
 @layer base {

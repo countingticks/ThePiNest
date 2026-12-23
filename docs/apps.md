@@ -97,10 +97,12 @@ It runs with Debian's Python 3.13 and only the standard library, and gets three 
 
 ## The bar at the top
 
-ThePiNest puts a bar with links to Home, Apps and Dashboard over your page, so nobody gets stuck in an app. It's there by itself, also with `try`, and your files stay as they are.
+ThePiNest puts a bar with links to Home, Apps and Dashboard over your page, so nobody gets stuck in an app, and a button for light or dark. It's there by itself, also with `try`, and your files stay as they are.
 It scrolls away with the page and doesn't mix with your styles. With `npm run dev` it isn't shown.
 
 - **A page that fills the window** should leave room for it: `height: calc(100dvh - var(--pinest-bar, 0px))`.
+- **Light or dark** is what someone chose with the button, on any page or in any app. Light is the default, and what the device is set to doesn't count.
+  For dark, `<html>` gets `data-pinest-theme="dark"`, so put your dark colours under `:root[data-pinest-theme="dark"]`. The apps that `pinest new` makes do that already.
 - **Something that stays at the top** works with `position: sticky`. With `fixed` it would cover the bar.
 - **Other pages than `index.html`**, and apps whose program makes the pages itself, need this line in their `<head>`: `<script src="/.pinest/bar.js"></script>`
 

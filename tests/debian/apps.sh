@@ -158,7 +158,7 @@ ok "at another address, with the same notes" is "$(at paper /api/notes)" "$befor
 ok "gone from the first one" bash -c "! curl -s --resolve notes.$domain:80:127.0.0.1 http://notes.$domain/ | grep -q '<h1>Notes'"
 
 mkdir -p notes/server notes/web && tar -xzf /release/apps/notes-*.tar.gz -C notes
-sed -i 's/1.0.0/1.1.0/' notes/app.toml
+sed -i 's/1.0.1/1.1.0/' notes/app.toml
 ok "your own never replaces one from the repository" bash -c "! pinest install ./notes --yes --any-machine > out.txt && grep -q 'already have Notes' out.txt"
 echo folder > /opt/pinest-apps/notes/from      # as if it always was
 sed -i "s/^    prepare()/    prepare()\n    import sqlite3; db = sqlite3.connect(os.path.join(DATA, 'notes.db')); db.execute('DELETE FROM notes'); db.commit(); raise SystemExit('ruined')/" notes/server/server.py

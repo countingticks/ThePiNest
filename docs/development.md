@@ -114,15 +114,17 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - The apps page is a program of its own, with a user of its own, and it can only start `pinest-store-work.service`. That unit reads the request the page wrote, and
   `asked.py` doesn't trust it: only install, move or remove, an id, an address, and whether the data goes too. Never a path, a web address, a version or a command.
   `tests/debian/page.sh` tries to get further as the page's user.
-- Signing in counts for `http://home.internal` and nothing else. The cookie never gets a `Domain`: the browser would then send it to every app. Every request that changes
+- Signing in counts for `http://home.internal` and nothing else. Its cookie never gets a `Domain`: the browser would then send it to every app. Every request that changes
   something has to come from that address (`Origin`), because apps count as the same site.
   Apps can set cookies for every address at home, so Caddy passes on only the ones with the right name, and the programs try each of those. `tests/debian/apps.sh` goes after all of it.
 - The old addresses `dashboard.` and `apps.` only lead to the new ones, with temporary redirects. A page of 0.2.0 that's still open needs `/api/status` there.
 - An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
   Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.
 - Code from an app or its packages only runs in its box, or in the container of `build_apps.py`. Never in a job that may write to the repository.
-- The bar over apps is `base/web/bar.js`. It runs inside pages that nobody here wrote, so it leaves no names behind, asks for nothing, and only has links. An app could take it out or change it,
+- The bar over apps is `base/web/bar.js`. It runs inside pages that nobody here wrote, so it leaves no names behind, asks for nothing, and only has links and the button for light or dark. An app could take it out or change it,
   so nothing may ever depend on it. The app's own files stay as they are: Caddy serves a copy of its `index.html` with one line more.
+- Light or dark is only what someone chose with the button, never what the device says, and light is the default. The choice is the cookie `pinest-theme` for every address at home,
+  because the pages and the bar over apps share it, see `theme.ts`. Apps can read and change it, so it must never decide anything but colours.
 - Whatever goes wrong with an app is a note. It never stops `apply`, an update or the base.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.

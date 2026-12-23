@@ -1,4 +1,6 @@
-:root { color-scheme: dark; --page: #141413; --text: #faf9f5; --quiet: #b0aea5; --line: rgb(250 249 245 / 0.2); --field: #262624; }
+/* Light, or dark when someone chose that with the button at the top. */
+:root { color-scheme: light; --page: #faf9f5; --text: #141413; --quiet: #5e5d59; --line: rgb(20 20 19 / 0.2); --field: #ffffff; }
+:root[data-pinest-theme="dark"] { color-scheme: dark; --page: #141413; --text: #faf9f5; --quiet: #b0aea5; --line: rgb(250 249 245 / 0.2); --field: #262624; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
 main { max-width: 640px; margin: 0 auto; padding: 48px 16px; }

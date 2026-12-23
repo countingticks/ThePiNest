@@ -2,19 +2,31 @@ import type { ReactNode } from "react";
 import { post } from "@/api";
 import { restartOnDashboard, useAccount } from "@/components/account";
 import { Drawing, Hills, Soil, type Scene } from "@/components/Drawing";
+import { Moon, Sun } from "@/components/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { APPS, DASHBOARD, HOME, Link, navigate, pageAbove, PASSWORD, SIGN_IN, usePlace } from "@/nav";
+import { useTheme } from "@/theme";
 
-const ITEM = "inline-flex min-h-11 items-center rounded-[10px] px-3 text-[15px] transition-opacity hover:opacity-80 max-[350px]:px-[7px]";
+const ITEM = "inline-flex min-h-11 items-center rounded-[10px] px-3 text-[15px] transition-opacity hover:opacity-80 max-[385px]:px-[7px] max-[340px]:px-1";
 const PAGES = [
   [HOME, "Home"],
   [APPS, "Apps"],
   [DASHBOARD, "Dashboard"],
 ] as const;
 
-/** The three pages, and signing in or the admin's menu. The same on every page. */
+function ThemeButton() {
+  const { dark, change } = useTheme();
+  const label = dark ? "Use the light theme" : "Use the dark theme";
+  return (
+    <button type="button" aria-label={label} title={label} onClick={change} className="inline-flex size-11 items-center justify-center rounded-[10px] transition-opacity hover:opacity-80">
+      {dark ? <Sun /> : <Moon />}
+    </button>
+  );
+}
+
+/** The three pages, the theme, and signing in or the admin's menu. The same on every page. */
 function PageMenu() {
   const { signedIn, onSignedOut, onRestartPi = restartOnDashboard, noRestart, alone } = useAccount();
   const place = usePlace();
@@ -29,7 +41,7 @@ function PageMenu() {
 
   return (
     <nav aria-label="Pages" className="column relative z-10 flex min-h-19 items-center">
-      <div className="-ml-3 flex gap-1 max-[350px]:-ml-[7px]">
+      <div className="-ml-3 flex gap-1 max-[385px]:-ml-[7px] max-[340px]:-ml-1 max-[340px]:gap-0">
         {PAGES.filter(([href]) => !alone || href === HOME).map(([href, name]) => (
           <Link
             key={href}
@@ -41,12 +53,13 @@ function PageMenu() {
           </Link>
         ))}
       </div>
-      <div className="-mr-3 ml-auto max-[350px]:-mr-[7px]">
+      <div className="-mr-3 ml-auto flex items-center max-[385px]:-mr-[7px] max-[340px]:-mr-1">
+        <ThemeButton />
         {signedIn && (
           <Menu>
             <MenuTrigger className={cn(ITEM, "gap-1.5")}>
               Admin
-              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <svg className="max-[340px]:hidden" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M2.5 4.5 6 8l3.5-3.5" />
               </svg>
             </MenuTrigger>

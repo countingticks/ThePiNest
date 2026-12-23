@@ -1,15 +1,25 @@
 @import "tailwindcss";
 
 @theme {
+  --color-page: #faf9f5;
+  --color-ink: #141413;
+  --color-quiet: #5e5d59;
+  --color-line: rgb(20 20 19 / 0.2);
+  --color-field: #ffffff;
+}
+
+:root {
+  color-scheme: light;
+}
+
+/* When someone chose dark with the button at the top. */
+:root[data-pinest-theme="dark"] {
+  color-scheme: dark;
   --color-page: #141413;
   --color-ink: #faf9f5;
   --color-quiet: #b0aea5;
   --color-line: rgb(250 249 245 / 0.2);
   --color-field: #262624;
-}
-
-:root {
-  color-scheme: dark;
 }
 
 body {

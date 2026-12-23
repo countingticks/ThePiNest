@@ -32,6 +32,8 @@ export type NavState = {
   expired?: boolean;
   /** For the dashboard: ask whether to restart the Pi. */
   restart?: boolean;
+  /** Which entry of the history this is, see `tops`. */
+  entry?: string;
 } | null;
 
 type Place = { path: string; state: NavState };
@@ -44,15 +46,54 @@ function arrive() {
   place = here();
   listeners.forEach((changed) => changed());
 }
-window.addEventListener("popstate", () => {
-  if (here().path !== place.path) leaving();
+
+// How far each page in the history was scrolled. Browsers put that back themselves, but only when the next page is already moving, and then all of it jumps.
+// So they only do it after a reload.
+const TOPS = "pinest-tops";
+let tops: Record<string, number> = {};
+try {
+  tops = JSON.parse(sessionStorage.getItem(TOPS) ?? "{}");
+} catch {
+  // Then they begin at the top.
+}
+const named = (state: NavState): NavState => ({ ...state, entry: `${Date.now()}-${Math.random()}` });
+if (!history.state?.entry) history.replaceState(named(history.state), "");
+let entry: string = history.state.entry;
+history.scrollRestoration = "auto";
+const ours = () => {
+  history.scrollRestoration = "manual";
+};
+window.addEventListener("pagehide", () => {
+  history.scrollRestoration = "auto";
+  tops[entry] = scrollY;
+  try {
+    sessionStorage.setItem(TOPS, JSON.stringify(tops));
+  } catch {
+    // The same.
+  }
+});
+
+window.addEventListener("popstate", (e) => {
+  // Without a state it's a new entry, from an address with a # that someone typed.
+  if (!history.state?.entry) history.replaceState(named(history.state), "");
+  tops[entry] = scrollY;
+  entry = history.state.entry;
+  ours();
+  const top = tops[entry] ?? 0;
+  // A swipe from the edge of a phone already slides the page in, and a second movement after that looks broken. Not every browser says that it did, so on touch screens there's never one.
+  if (here().path !== place.path) leaving({ top, still: e.hasUAVisualTransition || matchMedia("(pointer: coarse)").matches });
+  else scrollTo({ top, behavior: "instant" });
   arrive();
 });
 
 export function navigate(path: string, { state = null, replace = false }: { state?: NavState; replace?: boolean } = {}) {
   const same = path === place.path;
   if (!same) leaving();
-  history[replace ? "replaceState" : "pushState"](state, "", path);
+  ours();
+  tops[entry] = scrollY;
+  const next = named(state);
+  history[replace ? "replaceState" : "pushState"](next, "", path);
+  entry = next!.entry!;
   // To another page, motion.ts makes it look like scrolling.
   scrollTo({ top: 0, behavior: same && !still() ? "smooth" : "instant" });
   arrive();

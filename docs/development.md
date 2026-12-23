@@ -151,6 +151,7 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - The drawing is decoration: the title next to it always says the same in words. It has to stay off the text in every window from 320 wide.
 - There's one landscape for all pages (`Stage` in `Landscape.tsx`). A page only says what's different, and it keeps its last answers for when it's opened again.
 - Motion never holds anyone up: address, focus and theme change at once, and only the look follows. With reduced motion, everything changes at once. No library for it.
+- Going back, a page is scrolled to where it was before it moves, see `tops` in `nav.tsx`. Browsers do that one frame too late, and then everything jumps. On touch screens, the browser's back and forward never have a movement of ours: a swipe from the edge has the phone's own already, and not every browser says so.
 - A row that can come, go or move says so with `data-row`, and `settle` in `motion.ts` does the rest. It needs a `key` that stays with what it shows. Text that changes in place goes in `Fade`.
 - Every colour that differs between light and dark is a mix of both in `index.css`, so it can turn with the sky.
 - Pages are plain HTTP, so what browsers only allow with HTTPS isn't there, such as `navigator.clipboard`.

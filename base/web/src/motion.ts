@@ -142,9 +142,17 @@ let turn = 0;
 /** How things rested the last time something changed, for what changes without going to another page. */
 let last: ReturnType<typeof rest> | null = null;
 
+/** Where the next page has to be scrolled to, when it isn't its beginning. */
+let goal: number | null = null;
+/** The next page is just there, without any movement. */
+let atOnce = false;
+
 /** Right before the address changes, while the old page is still there. */
-export function leaving() {
-  if (!before && here && !still()) before = photograph(here);
+export function leaving(back?: { top: number; still: boolean }) {
+  goal = back?.top ?? null;
+  atOnce = !!back?.still;
+  if (atOnce) before = null;
+  else if (!before && here && !still()) before = photograph(here);
 }
 
 // ---------- the next one is there ----------
@@ -203,12 +211,17 @@ function redraw(old: SVGElement, from: Spot, rest: Spot, time: Time) {
   }
 }
 
-function move(old: NonNullable<typeof before>, page: PageInfo) {
+/** What's still moving from the change before. */
+function stop() {
   removePictures();
-  const ground = one(".ground")!, svg = drawing(), sky = words(), rows = view();
-  for (const el of [ground, svg, heaven(), one(".theme-button")]) cancel(el, "glide");
+  for (const el of [one(".ground"), drawing(), heaven(), one(".theme-button")]) cancel(el, "glide");
   cancel(one(".edge"), "clip");
   one(".earth")!.classList.remove("moving");
+}
+
+function move(old: NonNullable<typeof before>, page: PageInfo) {
+  stop();
+  const ground = one(".ground")!, sky = words(), rows = view();
   const now = look();
   const walk = !old.page.middle && !page.middle, big = old.page.middle !== page.middle;
   const time = { duration: big ? 520 : 380, easing: SMOOTH };
@@ -359,12 +372,25 @@ export function arrived(page: PageInfo) {
   const was = here, old = before;
   here = page;
   before = null;
+  const another = !!was && was.path !== page.path;
+  if (another && goal !== null) {
+    // Before anything is measured. The new page is there already, so it's high enough.
+    scrollTo({ top: goal, behavior: "instant" });
+    goal = null;
+  }
   if (!opened) {
     last = still() ? null : rest();
     return watch();
   }
   if (still()) removePictures();
-  else if (old && old.page.path !== page.path) move(old, page);
+  else if (atOnce && another) {
+    stop();
+    cancel(landscape(), "rise");
+    cancel(one(".marker"), "go");
+    for (const el of parts(drawing()).values()) cancel(el, "come");
+    last = null;
+    atOnce = false;
+  } else if (old && old.page.path !== page.path) move(old, page);
 
   const now = rest();
   if (!still() && !old && last && was?.path === page.path && !page.nobody && !was.nobody && last.width === now.width) settle(last, now, was.loading);

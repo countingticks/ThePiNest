@@ -1,5 +1,5 @@
 import { get, isFromBefore, poll } from "@/api";
-import { AccountProvider } from "@/components/account";
+import { AccountProvider, session as known } from "@/components/account";
 import { LOST, type Scene } from "@/components/Drawing";
 import { LINK, Overview } from "@/components/Landscape";
 import { clock } from "@/dashboard/format";
@@ -16,7 +16,7 @@ const list = new Intl.ListFormat("en-GB");
 
 export function Home() {
   useTitle("Home");
-  const session = usePoll(getSession, REFRESH_MS);
+  const session = usePoll(getSession, REFRESH_MS, (kept) => ({ signedIn: known.signedIn ?? kept.signedIn }));
   const { data, at, error } = usePoll(getServices, REFRESH_MS);
   // Without the dashboard, Caddy knows nothing about sessions and the apps page isn't there either.
   const alone = isFromBefore(session.error);
@@ -46,7 +46,7 @@ export function Home() {
     <AccountProvider
       value={{ signedIn: session.data && !error ? session.data.signedIn : null, onSignedOut: () => session.setData({ signedIn: false }), alone }}
     >
-      <Overview title="Welcome home" big under={under()} scene={scene} nobody={!!error}>
+      <Overview title="Welcome home" big under={under()} scene={scene} nobody={!!error} loading={!services && !error}>
         <Services services={services} failed={!!error} lastSeen={at ? clock(at / 1000) : null} />
       </Overview>
     </AccountProvider>

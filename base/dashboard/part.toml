@@ -10,6 +10,5 @@ path = "/dashboard"   # one of the pages in base/web
 port = 9001
 
 [home_page]
-name = "Pi dashboard"
 description = "See how the Pi is doing, and restart things."
 check = "http://localhost:9001/api/status"

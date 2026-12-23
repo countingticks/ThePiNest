@@ -14,7 +14,7 @@ function Row({ app, text, home, url, children }: { app: App; text: string; home?
       className={cn(
         "relative -mx-7 flex min-h-19 items-center gap-4 px-7 py-3.5 phone:-mx-5 phone:gap-2.5 phone:px-5",
         "not-first:before:absolute not-first:before:inset-x-7 not-first:before:top-0 not-first:before:border-t phone:not-first:before:inset-x-5",
-        url && "transition-colors hover:bg-primary/12",
+        url && "transition-[background-color] hover:bg-primary/12",
       )}
     >
       <Mark index={home} />

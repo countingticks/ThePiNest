@@ -30,7 +30,7 @@ export function Dashboard() {
   const signedIn = !!status?.signedIn;
   const top = headline(status, offline);
   const overview = path === DASHBOARD;
-  useTitle(overview ? "Pi dashboard" : null);
+  useTitle(overview ? "Dashboard" : null);
 
   /** The Pi said this session is over, before the next status did. */
   const sessionEnded = useCallback(() => {
@@ -136,6 +136,7 @@ export function Dashboard() {
           above={!offline && update && <UpdateNotice update={update} signedIn={signedIn} />}
           scene={sceneOf(status, offline)}
           nobody={!!offline}
+          loading={!status && !offline}
         >
           {/* While offline, the last known values stay visible but can't be used. */}
           <div inert={!!offline} className={offline ? "brightness-[.72] saturate-[.3]" : undefined}>
@@ -144,7 +145,7 @@ export function Dashboard() {
               <Health status={status} offline={offline} />
             </Layer>
             {status && (
-              <div className={cn("column pt-9", status.actions && "grid grid-cols-[minmax(0,1fr)_300px] gap-22 max-[962px]:grid-cols-1 max-[962px]:gap-16")}>
+              <div data-below className={cn("column pt-9", status.actions && "grid grid-cols-[minmax(0,1fr)_300px] gap-22 max-[962px]:grid-cols-1 max-[962px]:gap-16")}>
                 <Pihole status={status} offline={!!offline} refresh={refresh} />
                 {status.actions && <Actions actions={status.actions} offline={!!offline} updating={updating} onRestartPi={restartPi} />}
               </div>

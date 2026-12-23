@@ -1,16 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isFromBefore, poll as ask } from "@/api";
 import type { Store } from "@/apps/types";
+import { session } from "@/components/account";
 
 const POLL_MS = 5000;
 const POLL_BUSY_MS = 1500;
 
+/** The last answer, for when the page is opened again. */
+let kept: { store: Store; offline: boolean } | null = null;
+
+const keptStore = () => kept && { ...kept.store, signedIn: session.signedIn ?? kept.store.signedIn };
+
 /** Keeps the list fresh, notices when the Pi stops answering and reconnects by itself. */
 export function useStore(onSessionEnded: () => void) {
-  const [store, setStore] = useState<Store | null>(null);
-  const [offline, setOffline] = useState(false);
-  const last = useRef<Store | null>(null);
+  const [store, setStore] = useState(keptStore);
+  const [offline, setOffline] = useState(() => !!kept?.offline);
+  const last = useRef(store);
   const poll = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    if (store) kept = { store, offline };
+  }, [store, offline]);
 
   /** Show a change right away, before the next answer from the Pi. */
   const patch = useCallback((change: Partial<Store>) => {

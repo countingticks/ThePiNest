@@ -103,19 +103,19 @@ function House({ lights, smoke, unplugged, led, ladder, lock, sign, street }: Sc
       <path d="M274 92h13v13h-13z" fill={lights === "off" ? "var(--unlit)" : "var(--lit)"} />
       {smoke && <path d="M347 24c-5-6 6-9 1-16" />}
       {lock && (
-        <>
+        <g data-part="lock">
           <path d="M305 113v-3.5a4.5 4.5 0 0 1 9 0v3.5" />
           <path d="M302.5 113h14v10h-14z" fill="var(--lit)" />
           <path d="M309.5 117v2" />
-        </>
+        </g>
       )}
-      {ladder && <path d="M232 129l27-62M242 129l27-62M236 120h10M240 110h10M245 99h10M249 89h10M254 78h10" />}
-      <g className={street && "phone:hidden"}>
+      {ladder && <path data-part="ladder" d="M232 129l27-62M242 129l27-62M236 120h10M240 110h10M245 99h10M249 89h10M254 78h10" />}
+      <g data-part={street ? "tree" : "both-trees"} className={street && "phone:hidden"}>
         <path d="M212 52c17 0 21 16 18 28-3 11-10 14-18 14s-15-3-18-14c-3-12 1-28 18-28Z" fill="var(--leaf)" />
         <path d="M212 129V78M212 104l9-9" />
       </g>
       {!street && !sign && (
-        <>
+        <g data-part="pi">
           <path
             d={
               unplugged
@@ -133,24 +133,67 @@ function House({ lights, smoke, unplugged, led, ladder, lock, sign, street }: Sc
           <path d="M434 114h12M454 114h6" />
           <circle cx="475" cy="114" r="3.2" fill={LED[led]} />
           {led === "again" && <path d="M454.7 95.2A8 8 0 1 1 453.5 88.3M454.6 83.3v5.2h-5.2" />}
-        </>
+        </g>
       )}
     </>
   );
 }
 
+/** Where the middle of the house is. */
+function houseAt({ street }: Scene, middle?: boolean) {
+  const homes = Math.min(street?.apps ?? 0, 3), last = street?.moving || street?.plot;
+  if (middle) return homes || last ? Math.round(700 - (92 * (homes + (last ? 1 : 0)) - 86) / 2) : 607;
+  if (street) return street.apps > 2 && last ? 758 : 780;
+  return 860;
+}
+
+/** Where something that's drawn next to the house is, in the whole drawing. */
+const beside = (at: number) => (inHouse: number) => Math.round(at + (inHouse - 310) * 1.5);
+
+const classes = (scene: Scene, middle?: boolean) => cn("drawing block max-w-none", scene.street && "street", middle && "middle");
+
+/** The sun and the moon, on opposite sides of a wheel that turns when the theme changes, see sky.ts. Both rest in the sky where they belong. */
+export function Heaven({ scene, middle }: { scene: Scene; middle?: boolean }) {
+  const { sun = "sun", street } = scene;
+  const at = houseAt(scene, middle), x = beside(at);
+  const [sunX, sunY] = sun === "hot" ? [x(446), 98] : street ? [at + 260, 78] : [x(452), 106];
+  const [moonX, moonY] = [x(452), 106];
+  return (
+    <div aria-hidden="true" data-sun={`${sunX} ${sunY}`} data-moon={`${moonX} ${moonY}`} className={cn(classes(scene, middle), "heaven", sun === "none" && "invisible")}>
+      <div className="wheel" style={{ left: sunX, top: `calc(${sunY}px + var(--wheel))` }}>
+        <svg width="140" height="140" viewBox="-70 -70 140 140" className="absolute -left-[70px] max-w-none" style={{ top: "calc(-70px - var(--wheel))" }}>
+          <circle r={sun === "hot" ? 38 : 25} fill={sun === "hot" ? "#c9502f" : "#d97757"} />
+          {sun === "hot" && (
+            <g stroke="#c9502f" strokeWidth="4" strokeLinecap="round">
+              {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
+                <path key={angle} d="M0-52v-14" transform={`rotate(${angle})`} />
+              ))}
+            </g>
+          )}
+        </svg>
+        <svg
+          width="80"
+          height="80"
+          viewBox="-40 -40 80 80"
+          className="absolute max-w-none rotate-180"
+          style={{ left: sunX - moonX - 40, top: `calc(var(--wheel) + ${sunY - moonY - 40}px)` }}
+        >
+          <path d="M14-32a26 26 0 1 0 14 38 21 21 0 0 1-14-38Z" fill="var(--lit)" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 /** The house on the ground line, with everything around it. `middle` is for pages with one card, which is right under it. */
 export function Drawing({ scene, middle }: { scene: Scene; middle?: boolean }) {
-  const { lights = "on", led = "ok", sun = "sun", street, sign } = scene;
+  const { lights = "on", led = "ok", street, sign } = scene;
   const smoke = scene.smoke ?? lights !== "off";
   const apps = street?.apps ?? 0;
   const homes = Math.min(apps, 3);
   const last = street?.moving || street?.plot;
-  // Where the middle of the house is.
-  let at = 860;
-  if (middle) at = homes || last ? Math.round(700 - (92 * (homes + (last ? 1 : 0)) - 86) / 2) : 607;
-  else if (street) at = apps > 2 && last ? 758 : 780;
-  const x = (inHouse: number) => Math.round(at + (inHouse - 310) * 1.5);
+  const at = houseAt(scene, middle);
+  const x = beside(at);
   const next = at + 150 + homes * 92;
 
   return (
@@ -159,38 +202,20 @@ export function Drawing({ scene, middle }: { scene: Scene; middle?: boolean }) {
       width="1400"
       height="300"
       viewBox="0 0 1400 300"
-      className={cn("drawing block max-w-none", street && "street", middle && "middle")}
+      data-at={at}
+      className={classes(scene, middle)}
     >
-      {sun !== "none" && (
-        <>
-          <path d={`M${x(452) + 14} 74a26 26 0 1 0 14 38 21 21 0 0 1-14-38Z`} fill="var(--lit)" className="hidden dark:block" />
-          <g className="dark:hidden">
-            {sun === "hot" ? (
-              <>
-                <circle cx={x(446)} cy="98" r="38" fill="#c9502f" />
-                <g stroke="#c9502f" strokeWidth="4" strokeLinecap="round">
-                  {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
-                    <path key={angle} d={`M${x(446)} 46v-14`} transform={`rotate(${angle} ${x(446)} 98)`} />
-                  ))}
-                </g>
-              </>
-            ) : (
-              <circle cx={street ? at + 260 : x(452)} cy={street ? 78 : 106} r="25" fill="#d97757" />
-            )}
-          </g>
-        </>
-      )}
       <g fill="none" stroke="var(--outline)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
         <g strokeWidth="1.75" transform={`translate(${at - 465} 105.5) scale(1.5)`}>
           <House {...scene} lights={lights} led={led} smoke={smoke} />
         </g>
         {Array.from({ length: homes }, (_, i) => (
-          <g key={i} transform={`translate(${at + 150 + i * 92} ${GROUND})`}>
+          <g key={i} data-part={`home-${i}`} transform={`translate(${at + 150 + i * 92} ${GROUND})`}>
             <AppHome index={i} flats={apps - 2} dark={lights === "off"} />
           </g>
         ))}
         {last && (
-          <g transform={`translate(${next} ${GROUND})`}>
+          <g data-part="next" transform={`translate(${next} ${GROUND})`}>
             {street?.moving ? (
               <>
                 <path d="M-22-6H22V-44H-22Z" fill={HOMES[homes]} />
@@ -204,14 +229,14 @@ export function Drawing({ scene, middle }: { scene: Scene; middle?: boolean }) {
           </g>
         )}
         {sign && (
-          <g transform={`translate(${x(410)} ${GROUND})`}>
+          <g data-part="sign" transform={`translate(${x(410)} ${GROUND})`}>
             <path d="M0 0V-96" />
             <path d="M-6-90H42l11 10-11 10H-6Z" fill="var(--lit)" />
             <path d="M6-60H-38l-11 10 11 10H6Z" fill="var(--wall)" />
           </g>
         )}
         {!street && (
-          <g transform={`translate(${at + 335} ${GROUND})`} className="phone:hidden">
+          <g data-part="right-tree" transform={`translate(${at + 335} ${GROUND})`} className="phone:hidden">
             <path d="M0-100c21 0 27 21 22 38-3 13-12 18-22 18s-19-5-22-18c-5-17 1-38 22-38Z" fill="var(--leaf)" />
             <path d="M0 0V-64M0-40l-10-10" />
           </g>
@@ -227,9 +252,14 @@ const Wide = ({ viewBox, className, children }: { viewBox: string; className: st
   </svg>
 );
 
-export const Hills = () => (
-  <Wide viewBox="0 0 1000 100" className="bottom-0 h-[170px]">
+export const FarHill = () => (
+  <Wide viewBox="0 0 1000 100" className="far-hill bottom-full h-[170px]">
     <path d="M0 100V62C140 30 260 34 420 66S760 6 1000 40V100Z" fill="var(--hill-far)" />
+  </Wide>
+);
+
+export const NearHill = () => (
+  <Wide viewBox="0 0 1000 100" className="z-3 bottom-full h-[170px]">
     <path d="M0 100V86C180 60 330 70 520 88S820 34 1000 66V100Z" fill="var(--hill-near)" />
   </Wide>
 );
@@ -248,7 +278,7 @@ export const Soil = () => (
 export function Layer({ children }: { children: ReactNode }) {
   return (
     <div className="relative pb-[104px] phone:pb-[84px]">
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 bottom-10 -z-10 bg-deep">
+      <div data-deep aria-hidden="true" className="absolute inset-x-0 top-0 bottom-10 -z-10 bg-deep">
         <Soil />
         <Wide viewBox="0 0 1000 40" className="top-[calc(100%-1px)] h-10">
           <path d="M0 0H1000V12C880 44 760 2 610 20S350 46 210 18 70 8 0 26Z" fill="var(--deep)" />

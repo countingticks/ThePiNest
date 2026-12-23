@@ -34,7 +34,11 @@
   --color-deep: var(--deep);
 }
 
-/* Under the ground it's always dark. The landscape and the cards have their own colours, for light and dark. */
+/* How far the night is, from 0 to 1, and how much warm light there is while the sun is low. sky.ts moves both while the theme changes. */
+@property --night { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --glow { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+/* Under the ground it's always dark. The landscape and the cards have their own colours, each mixed from the one for light and the one for dark. */
 :root {
   --background: #141413;
   --foreground: #faf9f5;
@@ -42,30 +46,60 @@
   --muted-foreground: #b0aea5;
   --border: rgb(250 249 245 / 0.16);
   --ring: #d97757;
-  --primary: #d97757;
+  --primary: color-mix(in oklab, #d97757, #c9694b var(--dark));
   --primary-foreground: #141413;
   --over: #f0a58a;
   --graph: #ebc9b8;
 
-  --sky: #ebc9b8;
-  --hill-far: #e5bdaa;
-  --hill-near: #dfb19c;
-  --sky-ink: #141413;
-  --sky-soft: #4a4843;
-  --sky-track: rgb(20 20 19 / 0.16);
-  --soil-1: #bc8b76;
-  --soil-2: #855d4d;
-  --soil-3: #54392f;
-  --soil-4: #2b201b;
-  --deep: #1b1715;
+  --dark: calc(var(--night) * 100%);
+  /* Texts and lines turn quickly in the middle of the way. Slowly, they would have the colour of what's behind them for a moment. */
+  --flip: clamp(0%, calc((var(--night) - 0.5) * 700% + 50%), 100%);
 
-  --outline: #141413;
-  --wall: #faf9f5;
-  --leaf: #788c5d;
-  --door: #d97757;
+  --outline: color-mix(in oklab, #141413, #ede9df var(--flip));
+  --wall: color-mix(in oklab, #faf9f5, #201f1c var(--dark));
+  --leaf: color-mix(in oklab, #788c5d, #4f5f3c var(--dark));
+  --door: color-mix(in oklab, #d97757, #c9694b var(--dark));
   --lit: #f3dfa8;
-  --unlit: #6b675f;
-  --case: #bcd1ca;
+  --unlit: color-mix(in oklab, #6b675f, #3a3833 var(--dark));
+  --case: color-mix(in oklab, #bcd1ca, #4b5f59 var(--dark));
+}
+:root[data-pinest-theme="dark"] { --night: 1; }
+
+.landscape {
+  --day-sky: #ebc9b8;
+  --day-far: #e5bdaa;
+  --day-near: #dfb19c;
+  --day-soft: #4a4843;
+  --day-soil-1: #bc8b76;
+  --day-soil-2: #855d4d;
+  --day-soil-3: #54392f;
+  --day-soil-4: #2b201b;
+  --day-deep: #1b1715;
+
+  --sky: color-mix(in oklab, color-mix(in oklab, var(--day-sky), #2b2925 var(--dark)), #d98d6c calc(var(--glow) * 70%));
+  --hill-far: color-mix(in oklab, color-mix(in oklab, var(--day-far), #312f2a var(--dark)), #b9705a calc(var(--glow) * 55%));
+  --hill-near: color-mix(in oklab, color-mix(in oklab, var(--day-near), #38352f var(--dark)), #94594a calc(var(--glow) * 55%));
+  --sky-ink: color-mix(in oklab, #141413, #faf9f5 var(--flip));
+  --sky-soft: color-mix(in oklab, var(--day-soft), #c4c1b7 var(--flip));
+  --sky-track: color-mix(in oklab, rgb(20 20 19 / 0.16), rgb(250 249 245 / 0.16) var(--flip));
+  --soil-1: color-mix(in oklab, var(--day-soil-1), #322e29 var(--dark));
+  --soil-2: color-mix(in oklab, var(--day-soil-2), #2c2824 var(--dark));
+  --soil-3: color-mix(in oklab, var(--day-soil-3), #26221f var(--dark));
+  --soil-4: color-mix(in oklab, var(--day-soil-4), #201d1a var(--dark));
+  --deep: color-mix(in oklab, var(--day-deep), #1b1917 var(--dark));
+}
+
+/* Nobody answers: the colour goes out of the landscape. */
+.landscape.nobody {
+  --day-sky: #cfcac1;
+  --day-far: #c7c1b7;
+  --day-near: #bdb7ac;
+  --day-soft: #45433f;
+  --day-soil-1: #a29b8f;
+  --day-soil-2: #756f66;
+  --day-soil-3: #4c4842;
+  --day-soil-4: #302d29;
+  --day-deep: #282521;
 }
 
 .sky {
@@ -75,69 +109,20 @@
 }
 
 .surface {
-  --card: #ffffff;
-  --popover: #ffffff;
-  --foreground: #141413;
-  --muted-foreground: #5e5d59;
-  --muted: #ece9df;
-  --border: rgb(31 30 29 / 0.14);
-  --input: rgb(20 20 19 / 0.42);
-  --destructive: #8a2c17;
-  --destructive-foreground: #ffffff;
-  --broken: #fbede7;
-  --logs: #f5f3ec;
+  --card: color-mix(in oklab, #ffffff, #262624 var(--dark));
+  --popover: color-mix(in oklab, #ffffff, #30302e var(--dark));
+  --foreground: color-mix(in oklab, #141413, #faf9f5 var(--flip));
+  --muted-foreground: color-mix(in oklab, #5e5d59, #b0aea5 var(--flip));
+  --muted: color-mix(in oklab, #ece9df, #3b3a36 var(--dark));
+  --border: color-mix(in oklab, rgb(31 30 29 / 0.14), rgb(250 249 245 / 0.13) var(--flip));
+  --input: color-mix(in oklab, rgb(20 20 19 / 0.42), rgb(250 249 245 / 0.42) var(--flip));
+  --destructive: color-mix(in oklab, #8a2c17, #f0a58a var(--flip));
+  --destructive-foreground: color-mix(in oklab, #ffffff, #141413 var(--flip));
+  --broken: color-mix(in oklab, #fbede7, #3a2822 var(--dark));
+  --logs: color-mix(in oklab, #f5f3ec, #1b1b19 var(--dark));
   color-scheme: light;
 }
-
-/* Nobody answers: the colour goes out of the landscape. */
-.nobody {
-  --sky: #cfcac1;
-  --hill-far: #c7c1b7;
-  --hill-near: #bdb7ac;
-  --sky-soft: #45433f;
-  --soil-1: #a29b8f;
-  --soil-2: #756f66;
-  --soil-3: #4c4842;
-  --soil-4: #302d29;
-  --deep: #282521;
-}
-
-:root[data-pinest-theme="dark"], [data-pinest-theme="dark"] .nobody {
-  --primary: #c9694b;
-  --sky: #2b2925;
-  --hill-far: #312f2a;
-  --hill-near: #38352f;
-  --sky-ink: #faf9f5;
-  --sky-soft: #c4c1b7;
-  --sky-track: rgb(250 249 245 / 0.16);
-  --soil-1: #322e29;
-  --soil-2: #2c2824;
-  --soil-3: #26221f;
-  --soil-4: #201d1a;
-  --deep: #1b1917;
-
-  --outline: #ede9df;
-  --wall: #201f1c;
-  --leaf: #4f5f3c;
-  --door: #c9694b;
-  --unlit: #3a3833;
-  --case: #4b5f59;
-}
-
-[data-pinest-theme="dark"] .surface {
-  --card: #262624;
-  --popover: #30302e;
-  --foreground: #faf9f5;
-  --muted-foreground: #b0aea5;
-  --muted: #3b3a36;
-  --border: rgb(250 249 245 / 0.13);
-  --input: rgb(250 249 245 / 0.42);
-  --destructive: #f0a58a;
-  --destructive-foreground: #141413;
-  --broken: #3a2822;
-  --logs: #1b1b19;
-  color-scheme: dark;
-}
+[data-pinest-theme="dark"] .surface { color-scheme: dark; }
 
 @layer base {
   *, ::before, ::after { @apply border-border; }
@@ -160,24 +145,76 @@
   .covers:focus-visible { outline: none; }
   .covers:focus-visible::after { outline: 3px solid var(--ring); outline-offset: -3px; }
 
+  /* Nothing sticks out sideways. The sky goes on behind the ground, and the earth under its end, because the ground moves up and down between pages. */
+  .landscape { overflow: clip; }
+  .sky::before { content: ""; position: absolute; inset: 0 0 -110px; z-index: -1; background: var(--sky); }
+  .earth { box-shadow: 0 110px 0 var(--background); }
+
+  /* From back to front: the sun and the moon, the hills, the house, the earth. */
+  .heaven { z-index: 1; --wheel: 260px; }
+  .far-hill { z-index: 2; }
+  svg.drawing { z-index: 4; }
+  .wheel { position: absolute; width: 0; height: 0; will-change: transform; }
+  [data-pinest-theme="dark"] .wheel { transform: rotate(180deg); }
+
+  /* The place for the bold name is always kept, so the names next to it don't move. */
+  .place { flex-direction: column; justify-content: center; }
+  .place::after { content: attr(data-name) / ""; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+  .marker { position: absolute; bottom: 5px; left: 12px; right: 12px; height: 2px; border-radius: 1px; background: currentColor; transform-origin: 0 0; }
+
+  .theme-button svg { position: absolute; inset: 12px; transition: opacity 260ms, transform 420ms cubic-bezier(0.3, 0, 0.1, 1); }
+  .theme-button .sun, [data-pinest-theme="dark"] .theme-button .moon { opacity: 0; }
+  [data-pinest-theme="dark"] .theme-button .sun { opacity: 1; transform: none; }
+  .theme-button .sun { transform: rotate(-70deg); }
+  [data-pinest-theme="dark"] .theme-button .moon { transform: rotate(70deg); }
+
+  /* Dialogs and menus. These are transitions, so one that's closed halfway turns around. */
+  .backdrop { transition: opacity 200ms linear; }
+  .backdrop[data-starting-style], .backdrop[data-ending-style] { opacity: 0; }
+  .backdrop[data-ending-style] { transition-duration: 160ms; }
+  .dialog { transition: opacity 140ms linear, transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+  .dialog[data-starting-style], .dialog[data-ending-style] { opacity: 0; transform: translateY(14px) scale(0.98); }
+  .dialog[data-ending-style] { transition: opacity 120ms linear, transform 140ms ease-in; }
+  .menu { transform-origin: var(--transform-origin); transition: opacity 120ms linear, transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+  .menu[data-starting-style], .menu[data-ending-style] { opacity: 0; transform: translateY(-4px) scale(0.96); }
+  .menu[data-ending-style] { transition: opacity 100ms linear, transform 100ms ease-in; }
+
   /* The drawing is 1400 wide with the house right of its middle. It moves towards the middle of a narrower window, and never leaves it. */
-  .drawing { position: absolute; bottom: 0; left: 50%; margin-left: calc(-700px + min(0px, 50% - 544px)); transform-origin: 905px 100%; }
+  .drawing { position: absolute; bottom: 100%; left: 50%; width: 1400px; height: 300px; pointer-events: none; margin-left: calc(-700px + min(0px, 50% - 544px)); transform-origin: 905px 100%; }
   .drawing.street { margin-left: calc(-700px + min(0px, 50% - 560px)); transform-origin: 930px 100%; }
   .drawing.middle { margin-left: -700px; transform-origin: 700px 100%; }
 
+  @media (min-width: 761px) and (max-width: 1087px) {
+    .heaven { --wheel: 190px; }
+  }
   @media (max-width: 760px) {
+    /* The sun stands lower here, in front of the far hill, so it sets behind the near one. */
+    .heaven { z-index: 2; --wheel: 115px; }
+    .far-hill { z-index: 1; }
+    .dialog { transition: transform 340ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .dialog[data-starting-style], .dialog[data-ending-style] { opacity: 1; transform: translateY(100%); }
+    .dialog[data-ending-style] { transition: transform 220ms cubic-bezier(0.4, 0, 1, 1); }
     .column { width: calc(100% - 40px); }
     .sheet { width: calc(100% - 24px); }
     .drawing { margin-left: -905px; transform: scale(0.64); }
     .drawing.street { margin-left: -930px; }
     .drawing.middle.street { margin-left: -740px; transform-origin: 740px 100%; }
   }
+  @media (max-width: 385px) { .marker { left: 7px; right: 7px; } }
+  @media (max-width: 340px) { .marker { left: 4px; right: 4px; } }
   @media (max-width: 370px) {
     .drawing.middle { transform: scale(0.58); }
     .drawing.street { margin-left: -938px; transform-origin: 938px 100%; transform: scale(0.54); }
     .drawing.middle.street { transform: scale(0.54); }
   }
 }
+
+/* While one page takes over from another, see motion.ts. Outside the layers, so it's stronger than what the elements say themselves. */
+.leaving { pointer-events: none; }
+.words.leaving, .view.leaving { position: absolute; }
+.view.leaving { inset: 0 0 auto; }
+.moving .edge { display: block; }
+.moving .sheet { position: relative; z-index: 1; background: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

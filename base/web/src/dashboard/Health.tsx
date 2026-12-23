@@ -246,7 +246,7 @@ export function Health({ status, offline }: { status: Status | null; offline: Of
   const readings = status?.readings;
 
   return (
-    <section aria-label="Pi health" className="column pt-16">
+    <section data-below aria-label="Pi health" className="column pt-16">
       <Topic title="How the Pi is doing" drawing="pi">
         <div role="group" aria-label="Graph period" className="flex gap-1 phone:w-full phone:*:flex-1">
           {PERIODS.map((p) => (

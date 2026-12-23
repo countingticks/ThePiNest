@@ -77,7 +77,7 @@ function ServiceRow({ service: s }: { service: Service }) {
     );
   }
   const row = {
-    className: cn(ROW, "transition-colors hover:bg-primary/12 focus-visible:-outline-offset-3"),
+    className: cn(ROW, "transition-[background-color] hover:bg-primary/12 focus-visible:-outline-offset-3"),
     children: (
       <>
         {inside}

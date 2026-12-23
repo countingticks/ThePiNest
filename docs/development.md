@@ -18,7 +18,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 | `tools/` | `package.sh` makes the release download, `build_apps.py` builds their pages in a closed container, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
 | `.github/workflows` | The same checks on GitHub for every push, the release, and publishing the apps |
 | `base/home`, `base/dashboard`, `base/apps` | `server/` is a Python API on localhost, each with its own user and rights |
-| `base/web` | Their three pages, in one project: `src/home`, `src/dashboard` and `src/apps`. They share one address, and with it the sign-in. `src/components` has what they look like: `Landscape.tsx` is the top of every page with its menu, `Drawing.tsx` the house and what it can say, `Page.tsx` a page with one card, and the colours are in `index.css`. `bar.js` is the bar over every app |
+| `base/web` | Their three pages, in one project: `src/home`, `src/dashboard` and `src/apps`. They share one address, and with it the sign-in. `src/components` has what they look like: `Landscape.tsx` is the top of every page with its menu, `Drawing.tsx` the house and what it can say, `Page.tsx` a page with one card, and the colours are in `index.css`. `motion.ts` is how one page turns into another, and `sky.ts` how day turns into night. `bar.js` is the bar over every app |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
@@ -135,6 +135,9 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - The questions work in every terminal: `setup.py` has them in plain text, and `terminal.py` only changes how they look. A new question needs a `label` for it.
 - Pages: plain rows instead of card grids, colour only when it means something, no emojis, fonts bundled and never loaded from the web.
 - The drawing is decoration: the title next to it always says the same in words. It has to stay off the text in every window from 320 wide.
+- There's one landscape for all pages (`Stage` in `Landscape.tsx`). A page only says what's different, and it keeps its last answers for when it's opened again.
+- Motion never holds anyone up: address, focus and theme change at once, and only the look follows. With reduced motion, everything changes at once. No library for it.
+- Every colour that differs between light and dark is a mix of both in `index.css`, so it can turn with the sky.
 - Pages are plain HTTP, so what browsers only allow with HTTPS isn't there, such as `navigator.clipboard`.
 - Apps stay in the order they were installed in, also after an update or a new address: it decides which home each one has on the apps page.
 - Files that go to the Pi keep LF line endings.

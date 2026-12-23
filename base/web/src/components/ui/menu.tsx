@@ -12,7 +12,7 @@ function MenuContent({ children }: { children: ReactNode }) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner sideOffset={4} align="end" className="z-20">
-        <MenuPrimitive.Popup className="surface min-w-49 rounded-xl bg-popover p-1.5 text-foreground shadow-[0_0_0_1px_var(--border),0_12px_32px_rgb(10_10_9/0.28)] outline-none">
+        <MenuPrimitive.Popup className="menu surface min-w-49 rounded-xl bg-popover p-1.5 text-foreground shadow-[0_0_0_1px_var(--border),0_12px_32px_rgb(10_10_9/0.28)] outline-none">
           {children}
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>

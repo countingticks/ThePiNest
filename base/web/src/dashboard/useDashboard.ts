@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isFromBefore, poll as ask } from "@/api";
+import { session } from "@/components/account";
 import type { Offline, Status } from "@/dashboard/types";
 import { UPDATE } from "@/nav";
 
@@ -14,13 +15,28 @@ const goingAway = (s: Status): Exclude<Offline, "lost"> =>
 
 const updating = (s: Status) => s.update?.state === "running";
 
+/** The last answer, for when the page is opened again. */
+let kept: { status: Status; offline: Offline } | null = null;
+
+/** Someone may have signed in or out on another page meanwhile. What only the admin sees goes away with that. */
+function keptStatus(): Status | null {
+  if (!kept) return null;
+  const { status } = kept, signedIn = session.signedIn ?? status.signedIn;
+  if (signedIn) return { ...status, signedIn };
+  return { ...status, signedIn, actions: undefined, pihole: { ...status.pihole, domains: undefined, devices: undefined } };
+}
+
 /** Keeps the status fresh, notices when the Pi stops answering and reconnects by itself. */
 export function useDashboard(onSessionEnded: () => void) {
-  const [status, setStatus] = useState<Status | null>(null);
-  const [offline, setOffline] = useState<Offline>(null);
-  const last = useRef<Status | null>(null);
+  const [status, setStatus] = useState(keptStatus);
+  const [offline, setOffline] = useState<Offline>(() => kept?.offline ?? null);
+  const last = useRef(status);
   const failures = useRef({ count: 0, since: 0 });
   const poll = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    if (status) kept = { status, offline };
+  }, [status, offline]);
 
   /** Show a change right away, before the next answer from the Pi. */
   const patch = useCallback((change: Partial<Status>) => {

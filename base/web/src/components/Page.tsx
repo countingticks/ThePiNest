@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Link, pageAbove, usePlace, useTitle } from "@/nav";
 
 /** A page with one thing on it: a card, and the house stands on it. */
-export function Page({ title, wide, actions, scene = {}, noWayBack, waits, children }: {
+export function Page({ title, wide, actions, scene = {}, noWayBack, waits, loading, children }: {
   title: string;
   wide?: boolean;
   actions?: ReactNode;
@@ -15,6 +15,7 @@ export function Page({ title, wide, actions, scene = {}, noWayBack, waits, child
   noWayBack?: boolean;
   /** It says itself that nobody answers, and goes on by itself. */
   waits?: boolean;
+  loading?: boolean;
   children?: ReactNode;
 }) {
   useTitle(`${title} · ThePiNest`);
@@ -25,6 +26,7 @@ export function Page({ title, wide, actions, scene = {}, noWayBack, waits, child
     <Landscape
       middle
       nobody={!!away}
+      loading={loading}
       scene={stuck ? { ...LOST, street: scene.street } : scene}
       sky={
         !noWayBack && (
@@ -56,7 +58,7 @@ export function Page({ title, wide, actions, scene = {}, noWayBack, waits, child
 
 /** Until the Pi has said what belongs on it. */
 export const LoadingPage = ({ scene }: { scene?: Scene }) => (
-  <Page title="Loading…" scene={scene}>
+  <Page title="Loading…" scene={scene} loading>
     <Skeleton className="mt-4 h-5 w-3/5" />
   </Page>
 );

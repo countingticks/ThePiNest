@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react"
+import { Fragment, useRef, type ReactNode, type RefObject } from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 /** Near the top of the window on a desktop, a sheet from the bottom edge on a phone. */
@@ -9,16 +9,20 @@ function Dialog({ open, onClose, start, children }: {
   start?: RefObject<HTMLElement | null>
   children: ReactNode
 }) {
+  // While it closes, what was in it stays. Opened again, it begins from the start.
+  const shown = useRef({ children, open, times: 0 })
+  if (open) shown.current = { children, open, times: shown.current.times + (shown.current.open ? 0 : 1) }
+  else shown.current.open = false
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-20 bg-[rgb(10_10_9/0.66)]" />
+        <DialogPrimitive.Backdrop className="backdrop fixed inset-0 z-20 bg-[rgb(10_10_9/0.66)]" />
         <DialogPrimitive.Viewport className="fixed inset-0 z-20 flex items-start justify-center px-4 pt-[min(18vh,150px)] pb-4 phone:items-end phone:p-0">
           <DialogPrimitive.Popup
             initialFocus={start}
-            className="surface max-h-full w-full max-w-[460px] overflow-auto rounded-2xl bg-card p-7.5 text-foreground outline-none phone:max-h-[92%] phone:max-w-none phone:rounded-t-[20px] phone:rounded-b-none phone:px-5 phone:py-6.5"
+            className="dialog surface max-h-full w-full max-w-[460px] overflow-auto rounded-2xl bg-card p-7.5 text-foreground outline-none phone:max-h-[92%] phone:max-w-none phone:rounded-t-[20px] phone:rounded-b-none phone:px-5 phone:py-6.5"
           >
-            {children}
+            <Fragment key={shown.current.times}>{shown.current.children}</Fragment>
           </DialogPrimitive.Popup>
         </DialogPrimitive.Viewport>
       </DialogPrimitive.Portal>

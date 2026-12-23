@@ -16,6 +16,9 @@ export type Account = {
   away?: { title: string; under?: string } | null;
 };
 
+/** One answer for all pages, so that a page that comes back doesn't begin with an old one. */
+export const session: { signedIn: boolean | null } = { signedIn: null };
+
 const Context = createContext<Account>({ signedIn: null });
 
 export const AccountProvider = Context.Provider;

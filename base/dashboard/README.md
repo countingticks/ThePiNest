@@ -1,4 +1,4 @@
-# Pi dashboard
+# Dashboard
 
 The page at `/dashboard` on the home's domain, such as `http://home.internal/dashboard`: is the Pi OK, and if not, fix it from here. Anyone at home sees the state of the Pi.
 Signing in adds restarts, logs, pausing Pi-hole and what Pi-hole blocks most.

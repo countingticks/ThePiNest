@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pi dashboard API, on 127.0.0.1:9001 (Caddy forwards http://home.internal/api/dashboard/* here, as /api/*).
+"""The dashboard's API, on 127.0.0.1:9001 (Caddy forwards http://home.internal/api/dashboard/* here, as /api/*).
 
 Anyone at home:
   GET  /api/status            readings, warnings, service states and Pi-hole totals

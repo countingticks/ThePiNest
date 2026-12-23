@@ -1,4 +1,5 @@
-import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { useEffect, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { leaving } from "@/motion";
 
 // Where everything is. Old addresses lead to these, see pages_site in pinest/generate.py. A new one has to be in its list too.
 export const HOME = "/";
@@ -37,26 +38,30 @@ type Place = { path: string; state: NavState };
 
 const here = (): Place => ({ path: location.pathname.replace(/(.)\/+$/, "$1"), state: history.state });
 const listeners = new Set<() => void>();
+let place = here();
 
-export function navigate(path: string, { state = null, replace = false }: { state?: NavState; replace?: boolean } = {}) {
-  history[replace ? "replaceState" : "pushState"](state, "", path);
-  scrollTo(0, 0);
+function arrive() {
+  place = here();
   listeners.forEach((changed) => changed());
 }
+window.addEventListener("popstate", () => {
+  if (here().path !== place.path) leaving();
+  arrive();
+});
 
-export function usePlace() {
-  const [place, setPlace] = useState(here);
-  useEffect(() => {
-    const changed = () => setPlace(here());
-    listeners.add(changed);
-    window.addEventListener("popstate", changed);
-    return () => {
-      listeners.delete(changed);
-      window.removeEventListener("popstate", changed);
-    };
-  }, []);
-  return place;
+export function navigate(path: string, { state = null, replace = false }: { state?: NavState; replace?: boolean } = {}) {
+  if (path !== place.path) leaving();
+  history[replace ? "replaceState" : "pushState"](state, "", path);
+  scrollTo(0, 0);
+  arrive();
 }
+
+function watch(changed: () => void) {
+  listeners.add(changed);
+  return () => listeners.delete(changed);
+}
+
+export const usePlace = () => useSyncExternalStore(watch, () => place);
 
 /** The session ended while someone was using it. Sign in, and then back to here. */
 export function signInAgain() {

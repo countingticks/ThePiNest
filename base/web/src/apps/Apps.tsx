@@ -91,7 +91,7 @@ export function Apps() {
       value={{ signedIn: store && !offline ? signedIn : null, onSignedOut, noRestart: store?.work.state === "running", away: offline ? AWAY : null }}
     >
       {overview ? (
-        <Overview {...front()}>
+        <Overview {...front()} loading={!store && !offline}>
           {/* While offline, the last known list stays visible but can't be used. */}
           <div inert={offline} className={offline ? "brightness-[.72] saturate-[.3]" : undefined}>
             <List store={store} offline={offline} />

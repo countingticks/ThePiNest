@@ -76,6 +76,23 @@ The Pi installs its own security updates, and Pi-hole's are up to you: `sudo pih
 
 **Changing something.** Run `sudo pinest setup` again, or edit `/etc/pinest/pinest.toml` and run `sudo pinest apply`.
 
+**Blocking ads on a new device.** Nothing to do: every device that joins your network gets the Pi as its DNS server from the router. If one still shows ads,
+turn its Wi-Fi off and on, and look for a setting called Private DNS or Secure DNS, on the device or in its browser: turned on, it goes around the Pi.
+Ads that come from the same place as the videos around them, such as on YouTube, can't be blocked this way.
+
+**If a page won't open.** Names that end in `.home.internal` only work at home, on devices that ask the Pi for names. Type the `http://` too, because some
+browsers search the web for the name otherwise. If it still doesn't open, run `pinest doctor` on the Pi.
+
+**Adding your own link to the home page**, for a printer or anything else with a page at home. Add this to the end of `/etc/pinest/pinest.toml`, once for each link,
+then run `sudo pinest apply`:
+
+```toml
+[[links]]
+name = "Printer"
+description = "Print and scan"
+url = "http://192.168.1.20"
+```
+
 **When something goes wrong.** Run the same command again: it finishes what was interrupted. Everything it did is in the log: `sudo less /var/log/pinest.log`.
 The log has addresses of your home network in it, but no passwords.
 

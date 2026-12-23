@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
-import { cn } from "cn"
 
 /** Not modal, so opening one doesn't lock scrolling and shift the page. */
 function Menu(props: MenuPrimitive.Root.Props) {
@@ -9,16 +8,11 @@ function Menu(props: MenuPrimitive.Root.Props) {
 
 const MenuTrigger = MenuPrimitive.Trigger
 
-function MenuContent({ className, children }: { className?: string; children: ReactNode }) {
+function MenuContent({ children }: { children: ReactNode }) {
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner sideOffset={4} align="end" className="z-10">
-        <MenuPrimitive.Popup
-          className={cn(
-            "min-w-34 rounded-[10px] border bg-popover p-1 text-foreground shadow-[0_8px_24px_rgb(20_20_19/0.18)] outline-none",
-            className
-          )}
-        >
+      <MenuPrimitive.Positioner sideOffset={4} align="end" className="z-20">
+        <MenuPrimitive.Popup className="surface min-w-49 rounded-xl bg-popover p-1.5 text-foreground shadow-[0_0_0_1px_var(--border),0_12px_32px_rgb(10_10_9/0.28)] outline-none">
           {children}
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
@@ -29,7 +23,7 @@ function MenuContent({ className, children }: { className?: string; children: Re
 function MenuItem(props: Omit<MenuPrimitive.Item.Props, "className">) {
   return (
     <MenuPrimitive.Item
-      className="flex h-9 cursor-pointer items-center rounded-md px-3 text-sm whitespace-nowrap outline-none select-none data-highlighted:bg-muted phone:h-11"
+      className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-[15px] whitespace-nowrap outline-none select-none data-disabled:cursor-default data-disabled:opacity-45 data-highlighted:bg-muted"
       {...props}
     />
   )

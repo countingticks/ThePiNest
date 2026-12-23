@@ -1,70 +1,54 @@
-import { poll } from "@/api";
-import { Header } from "@/components/Header";
-import { HouseScene } from "@/components/HouseScene";
+import { get, isFromBefore, poll } from "@/api";
+import { AccountProvider } from "@/components/account";
+import { LOST, type Scene } from "@/components/Drawing";
+import { LINK, Overview } from "@/components/Landscape";
+import { clock } from "@/dashboard/format";
 import { Services } from "@/home/Services";
+import type { ServicesResponse } from "@/home/types";
 import { usePoll } from "@/home/usePoll";
-import { useTitle } from "@/nav";
+import { DASHBOARD, Link, useTitle } from "@/nav";
 
+const REFRESH_MS = 10_000;
 const getSession = () => poll<{ signedIn: boolean }>("/api/dashboard/session");
+const getServices = () => get<ServicesResponse>("/api/services");
 
-const TIPS = [
-  {
-    title: "Block ads on a new device",
-    text: "Set the device’s DNS server to the Pi’s address. Pi-hole does the rest.",
-  },
-  {
-    title: "If a page won’t open",
-    // This page is on the home domain itself, so its own address is the ending.
-    text: `Names ending in .${window.location.hostname} only work at home, on devices that use Pi-hole for DNS.`,
-  },
-  {
-    title: "Add your own link",
-    text: "Add it to /etc/pinest/pinest.toml on the Pi, then run: sudo pinest apply",
-  },
-];
+const list = new Intl.ListFormat("en-GB");
 
 export function Home() {
   useTitle("Home");
-  const { data, error, setData } = usePoll(getSession, 10_000);
+  const session = usePoll(getSession, REFRESH_MS);
+  const { data, at, error } = usePoll(getServices, REFRESH_MS);
+  // Without the dashboard, Caddy knows nothing about sessions and the apps page isn't there either.
+  const alone = isFromBefore(session.error);
+  const services = data?.services;
+  const down = services?.filter((s) => s.status === "down") ?? [];
+
+  const under = () => {
+    if (error) return "The Pi isn’t answering right now.";
+    if (!services) return "\u00a0";
+    if (!services.length) return "The Pi is ready.";
+    if (!down.length) return "Everything is running.";
+    const names = list.format(down.map((s) => s.name));
+    return (
+      <>
+        {down.length > 1 ? `${names} aren’t answering.` : `${names} isn’t answering.${services.length > 1 ? " Everything else is running." : ""}`}{" "}
+        {!alone && (
+          <Link href={DASHBOARD} className={LINK}>
+            See the dashboard
+          </Link>
+        )}
+      </>
+    );
+  };
+  const scene: Scene = error ? LOST : down.length ? { lights: "one", led: "bad", smoke: down.length === 1 } : {};
+
   return (
-    <div className="flex min-h-screen flex-col">
-      <Header signedIn={data && !error ? data.signedIn : null} onSignedOut={() => setData({ signedIn: false })} />
-      <main className="flex flex-1 flex-col">
-        <header className="flex flex-col items-center gap-3 px-6 pt-3 pb-10 text-center">
-          <h1 className="font-serif text-[clamp(44px,6vw,72px)] leading-[1.1] font-medium tracking-[-0.02em]">Welcome home</h1>
-          <p className="text-[clamp(17px,2vw,20px)] leading-normal text-balance text-muted-foreground">
-            Everything running on the home server, in one place.
-          </p>
-        </header>
-
-        <section
-          aria-label="Services"
-          className="surface-light mx-auto mb-20 w-[calc(100%-32px)] max-w-[1040px] rounded-2xl bg-panel px-4 pt-8 pb-12 text-foreground"
-        >
-          <div className="mx-auto max-w-[680px]">
-            <HouseScene />
-            <Services />
-          </div>
-        </section>
-
-        <section className="flex-1 bg-band px-6 py-16">
-          <div className="mx-auto flex max-w-[1040px] flex-col gap-8">
-            <h2 className="font-serif text-[32px] leading-10 font-medium tracking-[-0.01em]">Good to know</h2>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-8">
-              {TIPS.map((tip) => (
-                <div key={tip.title} className="flex flex-col gap-2 border-t pt-5">
-                  <h3 className="font-serif text-xl leading-[26px] font-medium">{tip.title}</h3>
-                  <p className="text-base text-pretty text-muted-foreground">{tip.text}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="bg-band px-6 pb-8">
-        <p className="mx-auto max-w-[1040px] text-sm text-muted-foreground">Running on a Raspberry Pi, on the home network only.</p>
-      </footer>
-    </div>
+    <AccountProvider
+      value={{ signedIn: session.data && !error ? session.data.signedIn : null, onSignedOut: () => session.setData({ signedIn: false }), alone }}
+    >
+      <Overview title="Welcome home" big under={under()} scene={scene} nobody={!!error}>
+        <Services services={services} failed={!!error} lastSeen={at ? clock(at / 1000) : null} />
+      </Overview>
+    </AccountProvider>
   );
 }

@@ -1,6 +1,6 @@
 # Home page
 
-The page at the home's own domain, such as `http://home.internal`: every service on the Pi, whether it's up, and a button to open it.
+The page at the home's own domain, such as `http://home.internal`: every service on the Pi, whether it answers, and a link to it.
 
 ```
 home/
@@ -14,7 +14,7 @@ To add your own links, use `[[links]]` in `/etc/pinest/pinest.toml`, then run `s
 
 The page itself is in [`base/web`](../web), one project (Vite, React, TypeScript, Tailwind) for the home page, the dashboard and the apps page.
 
-A service with an address but no web page, such as a game server, shows that address instead of a button.
+A service with an address but no web page, such as a game server, shows that address, with a button that copies it.
 
 ## Work on it
 

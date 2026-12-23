@@ -1,6 +1,9 @@
+import { LOST, type Scene } from "@/components/Drawing";
+import { clock, date, isToday } from "@/dashboard/format";
 import type { Alert, Offline, Readings, Service, Status } from "@/dashboard/types";
 
-export type Headline = { title: string; under?: string };
+/** `link` is what the line under the title ends with. */
+export type Headline = { title: string; under?: string; link?: "sign-in" | "update" };
 type Problem = Headline & { also: string };
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -33,7 +36,7 @@ function describe(alert: Alert, readings: Readings): Problem {
         ? { title: "The Pi isn’t getting enough power", under: SUPPLY, also: "The Pi also isn’t getting enough power." }
         : {
             title: "The Pi was short on power",
-            under: `It happened since the last restart. ${SUPPLY}`,
+            under: "Since the last restart. Its supply may be weak or loose.",
             also: "The Pi was also short on power since the last restart.",
           };
     case "slowed":
@@ -45,7 +48,7 @@ function describe(alert: Alert, readings: Readings): Problem {
           }
         : {
             title: "The Pi slowed itself down",
-            under: "It happened since the last restart, usually from heat or weak power.",
+            under: "Since the last restart, usually from heat or weak power.",
             also: "The Pi also slowed itself down since the last restart.",
           };
     case "memory":
@@ -61,27 +64,43 @@ function describe(alert: Alert, readings: Readings): Problem {
     case "fan":
       return { title: "The fan has stopped", under: "The Pi may run hot until it turns again.", also: "The fan has also stopped." };
     case "wifi":
-      return { title: "The Pi’s Wi-Fi is weak", under: "Pages and ad blocking may be slow to answer.", also: "The Pi’s Wi-Fi is also weak." };
+      return { title: "The Pi’s Wi-Fi is weak", under: "Pages and ad blocking may be slow.", also: "The Pi’s Wi-Fi is also weak." };
   }
+}
+
+/** "at 14:26", or with the day when that wasn't today. */
+export const when = (at: number) => (isToday(at) ? `at ${clock(at)}` : `on ${date(at)} at ${clock(at)}`);
+
+function brokenService(s: Service, signedIn: boolean): Problem {
+  const name = capital(s.the);
+  const link = signedIn ? undefined : ("sign-in" as const);
+  if (s.state === "unanswering") {
+    return {
+      title: `${name} isn’t answering`,
+      under: s.gaveUp ? "It was restarted 3 times, and that didn’t help." : signedIn ? "The rest is running." : undefined,
+      link,
+      also: `${name} also isn’t answering.`,
+    };
+  }
+  const stopped = s.since && !s.restartFailed ? `It stopped ${when(s.since)}.` : "";
+  return { title: `${name} is down`, under: `${stopped}${signedIn ? " The rest is running." : ""}`.trim(), link, also: `${name} is also down.` };
 }
 
 /** The one sentence at the top: the worst thing, with everything else in the line under it. */
 export function headline(status: Status | null, offline: Offline): Headline | null {
+  if (offline === "lost" && status) {
+    return {
+      ...OFFLINE.lost,
+      under: `The Pi or its web server isn’t answering. This is how it was at ${clock(status.time)}, and the page reconnects by itself.`,
+    };
+  }
   if (offline) return OFFLINE[offline];
   if (!status) return null;
   if (status.update?.state === "running") {
-    return { title: "Updating ThePiNest", under: "Websites and these pages may not load for a moment." };
+    return { title: "Updating ThePiNest", under: "Websites and these pages may not load for a moment.", link: status.signedIn ? "update" : undefined };
   }
 
-  const problems: Problem[] = status.services.filter(isBroken).map((s) =>
-    s.state === "unanswering"
-      ? {
-          title: `${capital(s.the)} isn’t answering`,
-          under: s.gaveUp ? "Restarting it automatically didn’t help." : undefined,
-          also: `${capital(s.the)} also isn’t answering.`,
-        }
-      : { title: `${capital(s.the)} is down`, also: `${capital(s.the)} is also down.` },
-  );
+  const problems = status.services.filter(isBroken).map((s) => brokenService(s, status.signedIn));
   const down = problems.length > 0;
   // Heat already explains a slowdown.
   const hot = status.alerts.some((a) => a.id === "temp");
@@ -95,6 +114,29 @@ export function headline(status: Status | null, offline: Offline): Headline | nu
     return { title: `${busy.state === "restarting" ? "Restarting" : "Starting"} ${busy.the}`, under: also(problems) };
   }
   const [worst, ...rest] = problems;
-  if (!worst) return { title: "Everything is running" };
-  return { title: worst.title, under: rest.length ? also(rest) : worst.under };
+  if (!worst) {
+    const { paused, pausedUntil } = status.pihole;
+    return { title: "Everything is running", under: paused ? `Ad blocking is paused${pausedUntil ? " for a few minutes" : ""}.` : undefined };
+  }
+  return rest.length ? { title: worst.title, under: also(rest) } : { title: worst.title, under: worst.under, link: worst.link };
+}
+
+/** The same in the drawing. */
+export function sceneOf(status: Status | null, offline: Offline): Scene {
+  if (offline === "lost") return LOST;
+  if (offline === "update") return { ladder: true, lights: "off", led: "again", sun: "none" };
+  if (offline) return { lights: "off", led: "again", sun: "none" };
+  if (!status) return {};
+  if (status.update?.state === "running") return { ladder: true, led: "again" };
+  const down = status.services.filter(isBroken).length;
+  const weak = status.alerts.some((a) => a.id === "lowVoltage" && a.level === "problem");
+  // Hot, or short on power a while ago, is a warning. Everything else needs a look.
+  const wrong = status.alerts.some((a) => a.level === "problem" || !["temp", "lowVoltage", "slowed"].includes(a.id));
+  const busy = status.services.some((s) => s.state === "restarting" || s.state === "starting");
+  return {
+    lights: down || weak ? "one" : "on",
+    smoke: down < 2 && !weak,
+    led: down || wrong ? "bad" : busy ? "again" : "ok",
+    sun: status.alerts.some((a) => a.id === "temp") ? "hot" : "sun",
+  };
 }

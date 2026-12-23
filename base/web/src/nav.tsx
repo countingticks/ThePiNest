@@ -29,6 +29,8 @@ export type NavState = {
   from?: string;
   /** Came here because the session ended. */
   expired?: boolean;
+  /** For the dashboard: ask whether to restart the Pi. */
+  restart?: boolean;
 } | null;
 
 type Place = { path: string; state: NavState };

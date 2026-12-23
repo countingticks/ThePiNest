@@ -143,7 +143,8 @@ class SettingsTest(unittest.TestCase):
         text = with_app(self.TEXT, AppSettings("notes", "notes"))
         self.assertTrue(text.startswith(self.TEXT))
         text = with_app(with_app(text, AppSettings("todo", "lists")), AppSettings("notes", "paper"))
-        self.assertEqual(parse(text).apps, (AppSettings("todo", "lists"), AppSettings("notes", "paper")))
+        # Each one keeps its place, and with it its home on the apps page.
+        self.assertEqual(parse(text).apps, (AppSettings("notes", "paper"), AppSettings("todo", "lists")))
         self.assertEqual(without_app(without_app(text, "notes"), "todo"), self.TEXT)
         self.assertEqual(parse(render(parse(text))), parse(text))
         in_between = without_app(self.TEXT + '\n[apps.a1]\naddress = "a1"\n# about dns\n[dns]\nencrypted = true\n', "a1")

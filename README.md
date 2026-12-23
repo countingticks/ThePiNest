@@ -3,7 +3,7 @@
 A home server that runs on Raspberry Pi: ad blocking for every device at home, encrypted DNS, a home page for your services and a
 dashboard that shows how the Pi is doing.
 
-![The home page: Pi-hole, the dashboard and a printer, each with a button to open it](docs/images/home.png)
+![The home page: Pi-hole, the dashboard and a printer, each leading to its page](docs/images/home.png)
 
 - **Runs at home only.** No ports opened on the router, no account, no paid domain, nothing to install on phones or laptops.
 - **The internet keeps working if the Pi doesn't.** The router stays as the second DNS server.
@@ -35,7 +35,7 @@ checks everything, and your pages are at `http://home.internal`.
 
 | Folder | What it does |
 |---|---|
-| [`base/home`](base/home/README.md) | The home page: every service, whether it's up, and a button to open it |
+| [`base/home`](base/home/README.md) | The home page: every service, whether it answers, and a link to it |
 | [`base/dashboard`](base/dashboard/README.md) | Temperature, memory, services and Pi-hole's numbers. Restarts services that are stuck, and updates ThePiNest |
 | `base/pihole`, `base/unbound` | [Pi-hole](https://pi-hole.net), and encrypted DNS lookups for it |
 | [`base/system`](base/system/README.md) | Security updates, and switching off what isn't used |

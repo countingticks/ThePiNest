@@ -418,6 +418,11 @@ def stop(machine, name):
     machine.run("systemctl", "stop", f"pinest-door-{name}.socket", f"pinest-door-{name}.service", f"pinest-app-{name}.service")
 
 
+def in_place(apps, now):
+    """These apps with this one's new settings: where it was, or at the end when it's new."""
+    return tuple(now if a.id == now.id else a for a in apps) if any(a.id == now.id for a in apps) else (*apps, now)
+
+
 class Changer:
     """Installs, changes and removes one app. Each time the settings file changes first, and then all of it is applied."""
 
@@ -471,7 +476,7 @@ class Changer:
             (here / "app").rename(here / "app.old")
         (here / "app.new").rename(here / "app")
         self.m.write(f"{CODE}/{app.id}/from", came_from + "\n", 0o644)
-        self.write_settings(lambda text: with_app(text, now), (*(a for a in before if a.id != app.id), now))
+        self.write_settings(lambda text: with_app(text, now), in_place(before, now))
         if app.id not in self.apply().silent_apps:
             forget_old(self.m, app.id)
             return
@@ -491,7 +496,7 @@ class Changer:
     def change_address(self, name, address):
         put_back_unfinished(self.m, self.i.ask_app)
         now = AppSettings(name, address)
-        self.write_settings(lambda text: with_app(text, now), (*(a for a in self.i.settings.apps if a.id != name), now))
+        self.write_settings(lambda text: with_app(text, now), in_place(self.i.settings.apps, now))
         self.apply()
 
     def remove(self, name, data):

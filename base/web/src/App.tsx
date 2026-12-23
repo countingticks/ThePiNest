@@ -1,5 +1,4 @@
 import { Apps } from "@/apps/Apps";
-import { Header } from "@/components/Header";
 import { NothingHere } from "@/components/NothingHere";
 import { Dashboard } from "@/dashboard/Dashboard";
 import { Home } from "@/home/Home";
@@ -11,12 +10,5 @@ export default function App() {
   if (path === HOME) return <Home />;
   if (isApps(path)) return <Apps />;
   if (isDashboard(path)) return <Dashboard />;
-  return (
-    <>
-      <Header signedIn={null} />
-      <main>
-        <NothingHere />
-      </main>
-    </>
-  );
+  return <NothingHere />;
 }

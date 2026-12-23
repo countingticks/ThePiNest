@@ -1,31 +1,29 @@
-import { HEADING, Section } from "@/dashboard/Section";
 import { Button } from "@/components/ui/button";
 import { clock, date, isToday } from "@/dashboard/format";
+import { Topic } from "@/dashboard/Topic";
 import type { Action } from "@/dashboard/types";
 
-export function Actions({ actions, updating, onRestartPi }: { actions: Action[]; updating: boolean; onRestartPi: () => void }) {
+export function Actions({ actions, offline, updating, onRestartPi }: { actions: Action[]; offline: boolean; updating: boolean; onRestartPi: () => void }) {
   return (
-    <Section label="Recent actions" band>
-      <div className="flex flex-wrap items-start justify-between gap-6 phone:flex-col">
-        <div>
-          <h2 className={HEADING}>Recent actions</h2>
-          {actions.length ? (
-            <ul className="mt-3.5 text-sm">
-              {actions.map((a, i) => (
-                <li key={i} className="flex py-1.5">
-                  <span className="w-18 shrink-0 text-muted-foreground tabular-nums">{isToday(a.at) ? clock(a.at) : date(a.at)}</span>
-                  <span>{a.what}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1.5 text-base text-muted-foreground">Nothing yet.</p>
-          )}
-        </div>
-        <Button variant="outline" disabled={updating} onClick={onRestartPi}>
+    <section aria-label="Recent actions">
+      <Topic title="Recent actions" drawing="clock" />
+      {actions.length ? (
+        <ul className="mt-2 text-[15px] leading-[22px]">
+          {actions.map((a, i) => (
+            <li key={i} className="flex py-[7px]">
+              <span className="w-16.5 shrink-0 text-muted-foreground tabular-nums">{isToday(a.at) ? clock(a.at) : date(a.at)}</span>
+              <span>{a.what}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-base leading-[25px] text-muted-foreground">Nothing yet.</p>
+      )}
+      {!offline && (
+        <Button variant="outline" className="mt-5" disabled={updating} onClick={onRestartPi}>
           Restart the Pi
         </Button>
-      </div>
-    </Section>
+      )}
+    </section>
   );
 }

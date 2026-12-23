@@ -2,85 +2,179 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/source-serif-4/opsz.css";
 
-@custom-variant phone (@media (max-width: 600px));
+/* From here on it's the layout for phones. The drawing moves in with the window before that. */
+@custom-variant phone (@media (max-width: 760px));
 
 @theme inline {
   --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-serif: "Source Serif 4 Variable", Georgia, serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Menlo, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
-  --color-line: var(--line);
+  --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-band: var(--band);
-  --color-panel: var(--panel);
-  --color-over: var(--over);
-  --color-idle: var(--idle);
+  --color-broken: var(--broken);
   --color-logs: var(--logs);
-  --color-up: var(--up);
-  --color-up-foreground: var(--up-foreground);
-  --color-down: var(--down);
-
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
+  --color-over: var(--over);
+  --color-graph: var(--graph);
+  --color-deep: var(--deep);
 }
 
+/* Under the ground it's always dark. The landscape and the cards have their own colours, and follow the device. */
 :root {
   --background: #141413;
   --foreground: #faf9f5;
-  --card: #ffffff;
-  --card-foreground: #141413;
-  --popover: #30302e;
-  --primary: #faf9f5;
-  --primary-foreground: #141413;
-  --muted: rgb(250 249 245 / 0.1);
+  --muted: rgb(250 249 245 / 0.12);
   --muted-foreground: #b0aea5;
-  --destructive: #8a2c17;
   --border: rgb(250 249 245 / 0.16);
-  --line: rgb(250 249 245 / 0.3);
   --ring: #d97757;
-
-  --band: #262624;
-  --panel: #ebc9b8;
+  --primary: #d97757;
+  --primary-foreground: #141413;
   --over: #f0a58a;
-  --idle: #d5d3ca;
-  --logs: #f5f3ec;
-  --up: #e2ebd6;
-  --up-foreground: #3c5723;
-  --down: #f8dcd2;
+  --graph: #ebc9b8;
+
+  --sky: #ebc9b8;
+  --hill-far: #e5bdaa;
+  --hill-near: #dfb19c;
+  --sky-ink: #141413;
+  --sky-soft: #4a4843;
+  --sky-track: rgb(20 20 19 / 0.16);
+  --soil-1: #bc8b76;
+  --soil-2: #855d4d;
+  --soil-3: #54392f;
+  --soil-4: #2b201b;
+  --deep: #1b1715;
+
+  --outline: #141413;
+  --wall: #faf9f5;
+  --leaf: #788c5d;
+  --door: #d97757;
+  --lit: #f3dfa8;
+  --unlit: #6b675f;
+  --case: #bcd1ca;
 }
 
-/* White surfaces on the dark page (the service list, its menus and dialogs) swap the shared tokens. */
-.surface-light {
-  --foreground: #141413;
+.sky {
+  --foreground: var(--sky-ink);
+  --muted-foreground: var(--sky-soft);
+  --muted: var(--sky-track);
+}
+
+.surface {
+  --card: #ffffff;
   --popover: #ffffff;
-  --primary: #141413;
-  --primary-foreground: #faf9f5;
-  --muted: #f0eee6;
+  --foreground: #141413;
   --muted-foreground: #5e5d59;
-  --border: rgb(31 30 29 / 0.12);
-  --line: rgb(31 30 29 / 0.25);
+  --muted: #ece9df;
+  --border: rgb(31 30 29 / 0.14);
+  --input: rgb(20 20 19 / 0.42);
+  --destructive: #8a2c17;
+  --destructive-foreground: #ffffff;
+  --broken: #fbede7;
+  --logs: #f5f3ec;
+  color-scheme: light dark;
+}
+
+/* Nobody answers: the colour goes out of the landscape. */
+.nobody {
+  --sky: #cfcac1;
+  --hill-far: #c7c1b7;
+  --hill-near: #bdb7ac;
+  --sky-soft: #45433f;
+  --soil-1: #a29b8f;
+  --soil-2: #756f66;
+  --soil-3: #4c4842;
+  --soil-4: #302d29;
+  --deep: #282521;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root, .nobody {
+    --primary: #c9694b;
+    --sky: #2b2925;
+    --hill-far: #312f2a;
+    --hill-near: #38352f;
+    --sky-ink: #faf9f5;
+    --sky-soft: #c4c1b7;
+    --sky-track: rgb(250 249 245 / 0.16);
+    --soil-1: #322e29;
+    --soil-2: #2c2824;
+    --soil-3: #26221f;
+    --soil-4: #201d1a;
+    --deep: #1b1917;
+
+    --outline: #ede9df;
+    --wall: #201f1c;
+    --leaf: #4f5f3c;
+    --door: #c9694b;
+    --unlit: #3a3833;
+    --case: #4b5f59;
+  }
+
+  .surface {
+    --card: #262624;
+    --popover: #30302e;
+    --foreground: #faf9f5;
+    --muted-foreground: #b0aea5;
+    --muted: #3b3a36;
+    --border: rgb(250 249 245 / 0.13);
+    --input: rgb(250 249 245 / 0.42);
+    --destructive: #f0a58a;
+    --destructive-foreground: #141413;
+    --broken: #3a2822;
+    --logs: #1b1b19;
+  }
 }
 
 @layer base {
-  * { @apply border-border; }
+  *, ::before, ::after { @apply border-border; }
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
   html { color-scheme: dark; }
   body { @apply bg-background font-sans text-foreground antialiased; }
+  a, button { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled) { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+}
+
+@layer components {
+  /* What the page is as wide as, and the card that starts on the ground line. */
+  .column { width: min(1040px, calc(100% - 48px)); margin-inline: auto; }
+  .sheet { width: min(1040px, calc(100% - 48px)); margin-inline: auto; }
+
+  /* A link on a name that covers its whole row. Whatever sits on top of it needs `relative`. */
+  .covers::after { content: ""; position: absolute; inset: 0; }
+  .covers:focus-visible { outline: none; }
+  .covers:focus-visible::after { outline: 3px solid var(--ring); outline-offset: -3px; }
+
+  /* The drawing is 1400 wide with the house right of its middle. It moves towards the middle of a narrower window, and never leaves it. */
+  .drawing { position: absolute; bottom: 0; left: 50%; margin-left: calc(-700px + min(0px, 50% - 544px)); transform-origin: 905px 100%; }
+  .drawing.street { margin-left: calc(-700px + min(0px, 50% - 560px)); transform-origin: 930px 100%; }
+  .drawing.middle { margin-left: -700px; transform-origin: 700px 100%; }
+
+  @media (max-width: 760px) {
+    .column { width: calc(100% - 40px); }
+    .sheet { width: calc(100% - 24px); }
+    .drawing { margin-left: -905px; transform: scale(0.64); }
+    .drawing.street { margin-left: -930px; }
+    .drawing.middle.street { margin-left: -740px; transform-origin: 740px 100%; }
+  }
+  @media (max-width: 370px) {
+    .drawing.middle { transform: scale(0.58); }
+    .drawing.street { margin-left: -938px; transform-origin: 938px 100%; transform: scale(0.54); }
+    .drawing.middle.street { transform: scale(0.54); }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Header } from "@/components/Header";
+import { AccountProvider } from "@/components/account";
+import { Layer } from "@/components/Drawing";
+import { LINK, Overview } from "@/components/Landscape";
 import { NothingHere } from "@/components/NothingHere";
+import { LoadingPage } from "@/components/Page";
 import { Actions } from "@/dashboard/Actions";
 import { ChangePassword } from "@/dashboard/ChangePassword";
 import { Dialogs } from "@/dashboard/Dialogs";
@@ -10,8 +13,9 @@ import { Logs } from "@/dashboard/Logs";
 import { Pihole } from "@/dashboard/Pihole";
 import { Services } from "@/dashboard/Services";
 import { UpdateNotice, UpdatePage } from "@/dashboard/Update";
-import { headline } from "@/dashboard/headline";
-import { DASHBOARD, LOGS, navigate, PASSWORD, SIGN_IN, signInAgain, UPDATE, usePlace, useTitle } from "@/nav";
+import { headline, sceneOf } from "@/dashboard/headline";
+import { cn } from "@/lib/utils";
+import { DASHBOARD, Link, LOGS, navigate, PASSWORD, SIGN_IN, signInAgain, UPDATE, usePlace, useTitle } from "@/nav";
 import type { DialogState, Service } from "@/dashboard/types";
 import { useDashboard } from "@/dashboard/useDashboard";
 
@@ -44,6 +48,14 @@ export function Dashboard() {
   // A confirmation doesn't outlive its page.
   useEffect(() => close, [path, close]);
 
+  // From the menu of another page. Once, so a reload doesn't ask again.
+  const askRestart = overview && signedIn && !!state?.restart;
+  useEffect(() => {
+    if (!askRestart) return;
+    navigate(DASHBOARD, { replace: true });
+    setDialog({ type: "restart-pi" });
+  }, [askRestart]);
+
   const onSignedOut = () => {
     patch({ signedIn: false, actions: undefined });
     void refresh();
@@ -67,13 +79,12 @@ export function Dashboard() {
     if (status?.update) patch({ update: { ...status.update, state: "running", step: null, percent: 0, back: false } });
     void refresh();
   };
-  // Its page says itself that the dashboard is away.
   const updating = status?.update?.state === "running";
-  const covered = offline === "update" && path === UPDATE;
+  const restartPi = () => setDialog({ type: "restart-pi" });
 
   const page = () => {
     if (path === SIGN_IN) return <Login expired={state?.expired} onSignedIn={refresh} />;
-    if (needsAdmin(path) && !signedIn) return null; // still loading, or on the way to signing in
+    if (needsAdmin(path) && !signedIn) return <LoadingPage />; // still loading, or on the way to signing in
     if (path === PASSWORD) return <ChangePassword onChanged={refresh} onSignedOut={sessionEnded} />;
     if (path === UPDATE && status) {
       return (
@@ -82,45 +93,68 @@ export function Dashboard() {
           offline={offline}
           onStarted={onUpdateStarted}
           onSignedOut={sessionEnded}
-          onRestartPi={() => setDialog({ type: "restart-pi" })}
+          onRestartPi={restartPi}
         />
       );
     }
     const service = path.startsWith(LOGS) && status?.services.find((s) => s.id === path.slice(LOGS.length));
     if (service) return <Logs key={service.id} service={service} onSignedOut={sessionEnded} />;
-    return status ? <NothingHere /> : null;
+    return status ? <NothingHere /> : <LoadingPage />;
   };
 
-  return (
+  const under = top && (top.under || top.link) && (
     <>
-      <Header signedIn={status && !offline ? signedIn : null} onSignedOut={onSignedOut} />
-      <main>
-        {overview && !offline && status?.update && <UpdateNotice update={status.update} signedIn={signedIn} />}
-        {(overview || (offline && !covered)) && (
-          <div aria-live="polite" className="px-6 pt-9 pb-10 text-center">
-            <h1 className="min-h-[1.12em] font-serif text-[clamp(36px,4.4vw,52px)] leading-[1.12] font-medium tracking-[-0.02em] text-balance">
-              {top?.title}
-            </h1>
-            {top?.under && (
-              <p className="mx-auto mt-2.5 max-w-[520px] text-[17px] leading-[26px] text-balance text-muted-foreground">{top.under}</p>
+      {top.under}{" "}
+      {top.link === "sign-in" && (
+        <Link href={SIGN_IN} state={{ from: DASHBOARD }} className={LINK}>
+          Sign in to restart it
+        </Link>
+      )}
+      {top.link === "update" && (
+        <Link href={UPDATE} className={LINK}>
+          See how far it is
+        </Link>
+      )}
+    </>
+  );
+  const { update } = status ?? {};
+
+  return (
+    <AccountProvider
+      value={{
+        signedIn: status && !offline ? signedIn : null,
+        onSignedOut,
+        onRestartPi: restartPi,
+        noRestart: updating,
+        away: offline ? top : null,
+      }}
+    >
+      {overview ? (
+        <Overview
+          title={top?.title}
+          under={under}
+          above={!offline && update && <UpdateNotice update={update} signedIn={signedIn} />}
+          scene={sceneOf(status, offline)}
+          nobody={!!offline}
+        >
+          {/* While offline, the last known values stay visible but can't be used. */}
+          <div inert={!!offline} className={offline ? "brightness-[.72] saturate-[.3]" : undefined}>
+            <Layer>
+              <Services services={status?.services} admin={signedIn && !updating && !offline} offline={!!offline} open={setDialog} />
+              <Health status={status} offline={offline} />
+            </Layer>
+            {status && (
+              <div className={cn("column pt-9", status.actions && "grid grid-cols-[minmax(0,1fr)_300px] gap-22 max-[962px]:grid-cols-1 max-[962px]:gap-16")}>
+                <Pihole status={status} offline={!!offline} refresh={refresh} />
+                {status.actions && <Actions actions={status.actions} offline={!!offline} updating={updating} onRestartPi={restartPi} />}
+              </div>
             )}
           </div>
-        )}
-        {/* While offline, the last known values stay visible but can't be used. */}
-        <div inert={!!offline} className={offline && !covered ? "opacity-40" : undefined}>
-          {overview ? (
-            <>
-              <Services services={status?.services} signedIn={signedIn && !updating} open={setDialog} />
-              <Health status={status} offline={offline} />
-              {status && <Pihole status={status} refresh={refresh} />}
-              {status?.actions && <Actions actions={status.actions} updating={updating} onRestartPi={() => setDialog({ type: "restart-pi" })} />}
-            </>
-          ) : (
-            page()
-          )}
-        </div>
-      </main>
+        </Overview>
+      ) : (
+        page()
+      )}
       <Dialogs dialog={dialog} close={close} onSignedOut={sessionEnded} onRestart={onRestart} onRestartPi={onRestartPi} />
-    </>
+    </AccountProvider>
   );
 }

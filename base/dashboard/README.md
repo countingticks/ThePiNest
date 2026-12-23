@@ -80,7 +80,7 @@ before comes back. [What that covers](../../docs/install.md#later). Its log: `su
 - **Crashed**: systemd starts it again after 5 s, and stops after 5 starts within 5 minutes. Pi-hole's own rule is 5 starts within
   1 minute, and Unbound keeps trying forever, because Pi-hole needs it.
 - **Running but stuck**: `pinest-watchdog` checks every 30 s. After 3 failed checks in a row it restarts the service. After 3 restarts
-  that didn't help it stops, and the page says "Gave up after 3 restarts". The count starts again after 5 good minutes.
+  that didn't help it stops, and the page says that it was restarted 3 times and that it didn't help. The count starts again after 5 good minutes.
 - A service that was stopped on purpose stays stopped.
 - A service that needs more than about a minute to start answering would be restarted too early: raise `MISSES` in `watchdog.py`.
 - Pi-hole is checked by asking it a DNS question, because that's what the house depends on. Its web page isn't checked here;

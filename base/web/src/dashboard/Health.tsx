@@ -1,8 +1,8 @@
 import { useEffect, useState, type PointerEvent } from "react";
 import { get } from "@/api";
-import { Section } from "@/dashboard/Section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clock, date, duration, gb, wholeGb } from "@/dashboard/format";
+import { Topic } from "@/dashboard/Topic";
 import { cn } from "@/lib/utils";
 import type { History, Offline, Range, Readings, Status } from "@/dashboard/types";
 
@@ -79,6 +79,8 @@ const PERIODS: Period[] = [
   { id: "7d", name: "7 days", seconds: 7 * 24 * 3600 },
 ];
 
+const CHOSEN = "bg-foreground/10";
+
 /** The chosen period, fetched again every minute and after a reconnect. */
 function useHistory(range: Range, connected: boolean) {
   const [history, setHistory] = useState<History | null>(null);
@@ -150,7 +152,7 @@ function Graph({ metric, period, status, readings, history }: {
   return (
     <>
       <div
-        className="relative mt-9 mr-11 h-44 touch-pan-y"
+        className="relative mr-12.5 h-58 touch-pan-y phone:h-44"
         onPointerMove={point}
         onPointerDown={point}
         onPointerLeave={leave}
@@ -158,7 +160,7 @@ function Graph({ metric, period, status, readings, history }: {
       >
         {[high, (low + high) / 2, low].map((v, i) => (
           <div key={i} className="absolute inset-x-0 border-t border-foreground/12" style={{ top: `${i * 50}%` }}>
-            <span className="absolute left-[calc(100%+10px)] -translate-y-1/2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            <span className="absolute left-[calc(100%+10px)] -translate-y-1/2 text-[13px] leading-[18px] whitespace-nowrap text-muted-foreground tabular-nums">
               {metric.tick(v)}
             </span>
           </div>
@@ -175,15 +177,15 @@ function Graph({ metric, period, status, readings, history }: {
               {line.length > 1 && (
                 <path
                   d={`${path(line)}L${(line[line.length - 1].x * 10).toFixed(1)} 100L${(line[0].x * 10).toFixed(1)} 100Z`}
-                  fill="var(--panel)"
-                  fillOpacity="0.1"
+                  fill="var(--graph)"
+                  fillOpacity="0.12"
                 />
               )}
               <path
                 d={path(line)}
                 fill="none"
-                stroke="var(--panel)"
-                strokeWidth="2"
+                stroke="var(--graph)"
+                strokeWidth="2.25"
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
@@ -194,9 +196,9 @@ function Graph({ metric, period, status, readings, history }: {
         {over && (
           <div className="pointer-events-none absolute inset-x-0" style={{ top: `${height(metric.limit(limit, readings))}%` }}>
             <svg aria-hidden="true" width="100%" height="2" className="absolute -top-px">
-              <line x1="0" y1="1" x2="100%" y2="1" stroke="var(--muted-foreground)" strokeWidth="1.5" strokeDasharray="6 4" />
+              <line x1="0" y1="1" x2="100%" y2="1" stroke="var(--over)" strokeWidth="1.5" strokeDasharray="6 4" />
             </svg>
-            <span className="absolute bottom-1.5 text-xs text-muted-foreground">
+            <span className="absolute bottom-1.5 text-[13px] leading-[18px] text-over">
               Warning at {limit}
               {metric.limitUnit}
             </span>
@@ -205,12 +207,12 @@ function Graph({ metric, period, status, readings, history }: {
         {near && (
           <div className="pointer-events-none absolute inset-y-0 border-l border-foreground/40" style={{ left: `${near.x}%` }}>
             <span
-              className="absolute -left-[4.5px] size-2 -translate-y-1/2 rounded-full bg-panel ring-2 ring-band"
+              className="absolute -left-[5.5px] size-2.5 -translate-y-1/2 rounded-full bg-graph ring-2 ring-deep"
               style={{ top: `${near.y}%` }}
             />
             {/* Shifts with the position, so it never runs off the edge of a phone. */}
             <span
-              className="absolute bottom-[calc(100%+6px)] text-[13px] leading-[18px] whitespace-nowrap tabular-nums"
+              className="absolute bottom-[calc(100%+6px)] text-sm leading-5 whitespace-nowrap tabular-nums"
               style={{ transform: `translateX(-${near.x}%)` }}
             >
               {period.id === "7d" && `${date(near.t)} `}
@@ -219,7 +221,7 @@ function Graph({ metric, period, status, readings, history }: {
           </div>
         )}
       </div>
-      <div className="mt-2.5 mr-11 flex justify-between text-xs text-muted-foreground tabular-nums">
+      <div className="mt-2.5 mr-12.5 flex justify-between text-[13px] leading-[18px] text-muted-foreground tabular-nums">
         <span>{period.id === "7d" ? date(start) : `${period.id === "24h" ? "Yesterday " : ""}${clock(start)}`}</span>
         <span>{period.id === "7d" ? date(middle) : clock(middle)}</span>
         <span>Now</span>
@@ -244,57 +246,59 @@ export function Health({ status, offline }: { status: Status | null; offline: Of
   const readings = status?.readings;
 
   return (
-    <Section label="Pi health" band>
-      <div className="grid grid-cols-4 gap-x-6 gap-y-5 phone:grid-cols-2">
-        {METRICS.map((m) => {
-          const on = m.id === metricId;
-          const over = status?.alerts.some((a) => a.id === m.id);
-          const [value, unit] = readings ? m.reading(readings) : ["", ""];
-          return (
-            <button
-              key={m.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setMetricId(m.id)}
-              className={cn(
-                "border-b-2 pb-3.5 text-left transition-opacity hover:opacity-80",
-                on ? "border-panel text-foreground" : "text-idle",
-                over && "text-over",
-              )}
-            >
-              <span className="block text-sm text-muted-foreground">{m.name}</span>
-              <span className="mt-1 block text-[32px] leading-10 font-medium tracking-[-0.01em] whitespace-nowrap">
-                {readings ? value : <Skeleton className="h-10 w-20" />}
-                {unit && <span className="text-base font-normal tracking-normal text-muted-foreground"> {unit}</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {status && readings ? (
-        <Graph metric={metric} period={period} status={status} readings={readings} history={history} />
-      ) : (
-        <div className="mt-9 h-[202px]" />
-      )}
-      <div className="mt-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted-foreground">
-        <div role="group" aria-label="Graph period" className="-ml-3 flex gap-1">
+    <section aria-label="Pi health" className="column pt-16">
+      <Topic title="How the Pi is doing" drawing="pi">
+        <div role="group" aria-label="Graph period" className="flex gap-1 phone:w-full phone:*:flex-1">
           {PERIODS.map((p) => (
             <button
               key={p.id}
               type="button"
               aria-pressed={p.id === range}
               onClick={() => setRange(p.id)}
-              className={cn(
-                "h-9 rounded-lg px-3 whitespace-nowrap transition-opacity hover:opacity-80 phone:h-11",
-                p.id === range && "bg-foreground/10 text-foreground",
-              )}
+              className={cn("min-h-11 rounded-full px-4 text-[15px] whitespace-nowrap transition-opacity hover:opacity-80", p.id === range && CHOSEN)}
             >
               {p.name}
             </button>
           ))}
         </div>
-        {status && <span>{uptimeLine(status)}</span>}
+      </Topic>
+      <div className="mt-5 grid grid-cols-[280px_minmax(0,1fr)] gap-10 phone:grid-cols-1 phone:gap-4.5">
+        <div className="flex flex-col gap-1.5 phone:grid phone:grid-cols-2">
+          {METRICS.map((m) => {
+            const over = status?.alerts.some((a) => a.id === m.id);
+            const [value, unit] = readings ? m.reading(readings) : ["", ""];
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={m.id === metricId}
+                onClick={() => setMetricId(m.id)}
+                className={cn(
+                  "flex min-h-15 items-baseline justify-between gap-x-3 gap-y-1 rounded-xl px-4 py-3 text-left text-[15px] leading-[22px] transition-opacity hover:opacity-80 phone:flex-col phone:justify-start",
+                  m.id === metricId && CHOSEN,
+                )}
+              >
+                <span className="text-muted-foreground">{m.name}</span>
+                {readings ? (
+                  <span className={cn("whitespace-nowrap", over ? "text-over" : "text-muted-foreground")}>
+                    <span className={cn("text-[27px] leading-[34px] font-medium tracking-[-0.01em]", !over && "text-foreground")}>{value}</span> {unit}
+                  </span>
+                ) : (
+                  <Skeleton className="h-6.5 w-18" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className="min-w-0 pt-2.5">
+          {status && readings ? (
+            <Graph metric={metric} period={period} status={status} readings={readings} history={history} />
+          ) : (
+            <div className="h-65 phone:h-51" />
+          )}
+        </div>
       </div>
-    </Section>
+      {status && <p className="mt-4.5 ml-4 text-[15px] leading-[22px] text-muted-foreground phone:ml-0">{uptimeLine(status)}</p>}
+    </section>
   );
 }

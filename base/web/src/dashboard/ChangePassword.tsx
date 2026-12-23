@@ -1,8 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError, changePassword, type PiholeResult } from "@/api";
-import { AdminName, Page, ErrorLine, lockedText, PageText, PasswordField } from "@/components/Page";
+import { AdminName, ErrorLine, Field, lockedText, Page, PageButtons, PageText } from "@/components/Page";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { Link, pageAbove, usePlace } from "@/nav";
 
 const MIN_LENGTH = 10; // as in server/auth.py
@@ -63,24 +62,27 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
 
   if (done) {
     return (
-      <Page title="Password changed">
+      <Page title="Password changed" scene={{ lock: true }}>
         <div role="status">
           <PageText>{DONE[done]}</PageText>
           <PageText>Other devices that were signed in are signed out.</PageText>
         </div>
-        <Link href={above.href} className={cn(buttonVariants(), "mt-7 w-full")}>
-          {above.text}
-        </Link>
+        <PageButtons>
+          <Link href={above.href} className={buttonVariants()}>
+            {above.text}
+          </Link>
+        </PageButtons>
       </Page>
     );
   }
   return (
-    <Page title="Change password">
+    <Page title="Change password" scene={{ lock: true }}>
       <PageText>For the dashboard and Pi-hole’s page.</PageText>
       <form onSubmit={submit}>
         <AdminName />
-        <PasswordField ref={current} id="current" label="Current password" autoComplete="current-password" autoFocus error={error("current")} />
-        <PasswordField
+        <Field type="password" ref={current} id="current" label="Current password" autoComplete="current-password" autoFocus error={error("current")} />
+        <Field
+          type="password"
           ref={fresh}
           id="new"
           label="New password"
@@ -88,11 +90,13 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
           hint={`At least ${MIN_LENGTH} characters. Don’t use it anywhere else: it crosses the home network unencrypted.`}
           error={error("new")}
         />
-        <PasswordField ref={again} id="again" label="New password again" autoComplete="new-password" error={error("again")} />
+        <Field type="password" ref={again} id="again" label="New password again" autoComplete="new-password" error={error("again")} />
         {problem && !problem.field && <ErrorLine>{problem.text}</ErrorLine>}
-        <Button type="submit" className="mt-7 w-full" disabled={busy}>
-          Change password
-        </Button>
+        <PageButtons>
+          <Button type="submit" disabled={busy}>
+            Change password
+          </Button>
+        </PageButtons>
       </form>
     </Page>
   );

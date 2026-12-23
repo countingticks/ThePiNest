@@ -239,24 +239,28 @@ def app_section(app):
     return [f"[apps.{app.id}]", f"address = {_toml(app.address)}"]
 
 
+def _around(text, name):
+    """The lines before and after this app's section, or None when it isn't there."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if re.match(rf"\s*\[\s*apps\s*\.\s*{re.escape(name)}\s*\]", line)), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].strip() or re.match(r"\s*[\[#]", lines[i])), len(lines))
+    return lines[:start], lines[end:]
+
+
 def with_app(text, app):
-    """The settings file with this app in it, or with its new address. Everything else stays as someone wrote it."""
-    return without_app(text, app.id).rstrip("\n") + "\n\n" + "\n".join(app_section(app)) + "\n"
+    """The settings file with this app in it, or with its new address. Everything else stays as someone wrote it, and each app keeps its place:
+    their order is the one they were installed in."""
+    before, after = _around(text, app.id) or ([*text.rstrip("\n").split("\n"), ""], [])
+    return "\n".join([*before, *app_section(app), *after]).rstrip("\n") + "\n"
 
 
 def without_app(text, name):
-    kept, inside = [], False
-    for line in text.splitlines():
-        if re.match(rf"\s*\[\s*apps\s*\.\s*{re.escape(name)}\s*\]", line):
-            inside = True
-            while kept and not kept[-1].strip():
-                kept.pop()
-        elif inside and (not line.strip() or re.match(r"\s*[\[#]", line)):      # the section ends here
-            inside = False
-            kept.append(line)
-        elif not inside:
-            kept.append(line)
-    return "\n".join(kept).rstrip("\n") + "\n"
+    before, after = _around(text, name) or (text.splitlines(), [])
+    while after and before and not before[-1].strip():
+        before.pop()
+    return "\n".join([*before, *after]).rstrip("\n") + "\n"
 
 
 def _toml(value):

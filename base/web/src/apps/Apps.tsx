@@ -1,12 +1,19 @@
 import { useCallback, useEffect } from "react";
 import { InstalledApp, NewApp } from "@/apps/AppPage";
-import { Header } from "@/components/Header";
-import { NothingHere } from "@/components/NothingHere";
 import { List } from "@/apps/List";
-import { WorkNotice, WorkPage } from "@/apps/WorkPage";
-import { APPS, navigate, SIGN_IN, signInAgain, usePlace, useTitle, WORK } from "@/nav";
+import { doing, WorkNotice, WorkPage } from "@/apps/WorkPage";
+import { streetOf } from "@/apps/street";
 import type { Work } from "@/apps/types";
 import { useStore } from "@/apps/useStore";
+import { AccountProvider } from "@/components/account";
+import { LOST } from "@/components/Drawing";
+import { LINK, Overview } from "@/components/Landscape";
+import { NothingHere } from "@/components/NothingHere";
+import { LoadingPage } from "@/components/Page";
+import { Progress } from "@/components/ui/progress";
+import { APPS, Link, navigate, SIGN_IN, signInAgain, usePlace, useTitle, WORK } from "@/nav";
+
+const AWAY = { title: "The Pi doesn’t answer", under: "This page reconnects by itself." };
 
 /** The apps: the list, each one, and what the Pi is doing with them. */
 export function Apps() {
@@ -38,36 +45,61 @@ export function Apps() {
   };
 
   const page = () => {
-    if (!store) return null;
-    if (path === WORK) return signedIn ? <WorkPage store={store} offline={offline} /> : null;
+    if (!store) return <LoadingPage scene={streetOf(store)} />;
+    if (path === WORK) return signedIn && <WorkPage store={store} offline={offline} />;
     const id = path.match(/^\/apps\/([^/]+)$/)?.[1];
     const same = { store, onStarted, onSignedOut: sessionEnded };
     const installed = store.installed.find((app) => app.id === id);
     if (installed) return <InstalledApp key={id} app={installed} {...same} />;
     const listed = store.listed.find((app) => app.id === id);
     if (listed) return <NewApp key={id} app={listed} {...same} />;
-    if (id && store.loading) return null;
+    if (id && store.loading) return <LoadingPage scene={streetOf(store)} />;
     return <NothingHere>{id && "There’s no app with this name."}</NothingHere>;
   };
 
-  return (
-    <>
-      <Header signedIn={store && !offline ? signedIn : null} onSignedOut={onSignedOut} />
-      <main>
-        {overview && !offline && store && <WorkNotice work={store.work} />}
-        {(overview || (offline && path !== WORK)) && (
-          <div aria-live="polite" className="px-6 pt-9 pb-10 text-center">
-            <h1 className="min-h-[1.12em] font-serif text-[clamp(36px,4.4vw,52px)] leading-[1.12] font-medium tracking-[-0.02em] text-balance">
-              {offline ? "The Pi doesn’t answer" : "Apps"}
-            </h1>
-            {offline && <p className="mt-2.5 text-[17px] leading-[26px] text-muted-foreground">This page reconnects by itself.</p>}
+  const front = () => {
+    const scene = streetOf(store);
+    const work = store?.work;
+    if (offline) return { title: AWAY.title, under: AWAY.under, nobody: true, scene: { ...LOST, ...scene } };
+    if (work?.do && work.state === "running") {
+      return {
+        title: doing(work),
+        under: (
+          <div className="mt-5 max-w-[360px]">
+            <Progress label="Progress" percent={work.percent} />
+            <p role="status" className="mt-2.5 text-[15px] leading-[22px]">
+              {work.step ?? "Starting"}.{" "}
+              <Link href={WORK} className={LINK}>
+                See more
+              </Link>
+            </p>
           </div>
-        )}
-        {/* While offline, the last known list stays visible but can't be used. */}
-        <div inert={offline} className={offline && path !== WORK ? "opacity-40" : undefined}>
-          {overview ? <List store={store} /> : page()}
-        </div>
-      </main>
-    </>
+        ),
+        scene,
+      };
+    }
+    return {
+      title: "Apps",
+      under: store && !store.installed.length ? "Nobody lives next door yet." : "Every app you install moves in next door.",
+      above: work && <WorkNotice work={work} />,
+      scene,
+    };
+  };
+
+  return (
+    <AccountProvider
+      value={{ signedIn: store && !offline ? signedIn : null, onSignedOut, noRestart: store?.work.state === "running", away: offline ? AWAY : null }}
+    >
+      {overview ? (
+        <Overview {...front()}>
+          {/* While offline, the last known list stays visible but can't be used. */}
+          <div inert={offline} className={offline ? "brightness-[.72] saturate-[.3]" : undefined}>
+            <List store={store} offline={offline} />
+          </div>
+        </Overview>
+      ) : (
+        page()
+      )}
+    </AccountProvider>
   );
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get } from "@/api";
 import { Page, ErrorLine } from "@/components/Page";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { Service } from "@/dashboard/types";
 
 export function Logs({ service, onSignedOut }: { service: Service; onSignedOut: () => void }) {
@@ -37,13 +38,16 @@ export function Logs({ service, onSignedOut }: { service: Service; onSignedOut: 
         </Button>
       }
     >
-      <p className="mt-0.5 text-sm text-muted-foreground">Last 100 lines, newest at the bottom</p>
+      <p className="mt-1 text-[15px] leading-[22px] text-muted-foreground">Last 100 lines, newest at the bottom</p>
       {failed && <ErrorLine>Can’t read the logs right now.</ErrorLine>}
       <pre
         ref={box}
         tabIndex={0}
         aria-label={`${service.name} logs`}
-        className="mt-4 max-h-[max(320px,calc(100vh-340px))] overflow-auto rounded-lg bg-logs p-4 font-mono text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap [color-scheme:light]"
+        className={cn(
+          "mt-4.5 max-h-[max(330px,calc(100vh-300px))] min-h-[330px] overflow-auto rounded-[10px] bg-logs p-4.5 font-mono text-[13.5px] leading-[22px] wrap-anywhere whitespace-pre-wrap",
+          !lines?.length && "text-muted-foreground",
+        )}
       >
         {lines ? lines.join("\n") || "No log lines." : failed ? "" : "Loading…"}
       </pre>

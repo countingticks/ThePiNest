@@ -1,12 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ApiError, post } from "@/api";
-import { Page, ErrorLine, PageText } from "@/components/Page";
+import { LINK, Notice } from "@/components/Landscape";
+import { ErrorLine, Page, PageButtons, PageText } from "@/components/Page";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Progress } from "@/components/ui/progress";
 import { DASHBOARD, Link, UPDATE } from "@/nav";
 import type { Offline, Status, Update } from "@/dashboard/types";
-
-const LINK = "underline decoration-line underline-offset-4 transition-opacity hover:opacity-80";
 
 const WhatsNew = ({ update }: { update: Update }) => (
   <a href={update.notes} target="_blank" rel="noreferrer" className={LINK}>
@@ -14,29 +13,30 @@ const WhatsNew = ({ update }: { update: Update }) => (
   </a>
 );
 
-/** One line at the top, only when there's something to say. */
+/** One line over the title, only when there's something to say. While it's updating, the title says so. */
 export function UpdateNotice({ update, signedIn }: { update: Update; signedIn: boolean }) {
   const more = (text: string) => (
     <Link href={UPDATE} className={LINK}>
       {text}
     </Link>
   );
-  const line = (text: string, ...links: ReactNode[]) => (
-    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 pt-2 text-sm phone:gap-y-0 phone:[&_a]:py-3">
-      <span className="text-center text-muted-foreground phone:basis-full">{text}</span>
-      {links.map((link, i) => (
-        <span key={i} className="flex">
-          {link}
-        </span>
-      ))}
-    </div>
-  );
-  if (update.state === "running") return signedIn ? line("This takes a few minutes", more("See how far it is")) : null;
-  if (update.state === "interrupted") return line(`The update to ThePiNest ${update.to} was interrupted`, more("Finish it"));
-  if (update.state === "failed") return line(`The update to ThePiNest ${update.to ?? update.available} didn’t work`, more("See why"));
-  if (update.state === "done") return line(`ThePiNest was updated to ${update.to}`, <WhatsNew update={update} />);
+  if (update.state === "running") return null;
+  if (update.state === "interrupted") return <Notice text={`The update to ${update.to} was interrupted.`}>{more("Finish it")}</Notice>;
+  if (update.state === "failed") return <Notice text={`The update to ${update.to ?? update.available} didn’t work.`}>{more("See why")}</Notice>;
+  if (update.state === "done") {
+    return (
+      <Notice text={`ThePiNest was updated to ${update.to}.`}>
+        <WhatsNew update={update} />
+      </Notice>
+    );
+  }
   if (!update.available) return null;
-  return line(`ThePiNest ${update.available} is available`, <WhatsNew update={update} />, ...(signedIn ? [more("Update")] : []));
+  return (
+    <Notice text={`ThePiNest ${update.available} is available`}>
+      <WhatsNew update={update} />
+      {signedIn && more("Update")}
+    </Notice>
+  );
 }
 
 /** What will happen, how far it is, and how it ended. All of it comes from the Pi, so it survives a reload. */
@@ -66,17 +66,15 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
     setBusy(false);
   };
 
-  const button = (text: string) => (
-    <>
-      {failed && <ErrorLine>That didn’t get through to the Pi. Try again.</ErrorLine>}
-      <Button className="mt-7 w-full" disabled={busy} onClick={start}>
-        {text}
-      </Button>
-    </>
+  const again = (text: string) => (
+    <Button disabled={busy} onClick={start}>
+      {text}
+    </Button>
   );
-  const back = (
-    <Link href={DASHBOARD} className={cn(buttonVariants(), "mt-7 w-full")}>
-      Back to the dashboard
+  const lost = failed && <ErrorLine>That didn’t get through to the Pi. Try again.</ErrorLine>;
+  const back = (text: string, variant?: "outline") => (
+    <Link href={DASHBOARD} className={buttonVariants({ variant })}>
+      {text}
     </Link>
   );
 
@@ -84,25 +82,15 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
   switch (update.state) {
     case "running":
       return (
-        <Page title="Updating ThePiNest">
+        <Page title="Updating ThePiNest" scene={{ ladder: true, led: "again" }} waits>
           <PageText>
             {update.back ? `Version ${update.to} didn’t work here, so ${update.from} is coming back.` : `To version ${update.to ?? update.available}.`} You
             can close this page, and it goes on.
           </PageText>
-          <div
-            role="progressbar"
-            aria-label="Update"
-            aria-valuenow={update.percent ?? undefined}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="mt-6 h-1.5 overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className={cn("h-full rounded-full bg-foreground transition-[width] duration-700", update.percent == null && "animate-pulse")}
-              style={{ width: `${update.percent ?? 100}%` }}
-            />
+          <div className="mt-6.5">
+            <Progress label="Update" percent={update.percent} />
           </div>
-          <p role="status" className="mt-3 text-sm text-muted-foreground">
+          <p role="status" className="mt-3 text-[15px] leading-[22px] text-muted-foreground">
             {offline ? "The dashboard is away for a moment. The page reconnects by itself." : (update.step ?? "Starting")}
           </p>
         </Page>
@@ -114,35 +102,39 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
             This is version {update.to} now. <WhatsNew update={update} />
           </PageText>
           {status.restartNeeded && <PageText>To finish, the Pi has to restart.</PageText>}
-          {status.restartNeeded ? (
-            <Button className="mt-7 w-full" onClick={onRestartPi}>
-              Restart the Pi
-            </Button>
-          ) : (
-            back
-          )}
+          <PageButtons>
+            {status.restartNeeded ? (
+              <>
+                <Button onClick={onRestartPi}>Restart the Pi</Button>
+                {back("Later", "outline")}
+              </>
+            ) : (
+              back("Back to the dashboard")
+            )}
+          </PageButtons>
         </Page>
       );
     case "failed":
       return (
         <Page title="The update didn’t work">
           {update.error ? (
-            <div className="mt-2 space-y-2 text-base text-muted-foreground wrap-anywhere">
-              {update.error.split("\n").map((line, i) => (
-                <p key={i}>{line}</p>
-              ))}
-            </div>
+            update.error.split("\n").map((line, i) => <PageText key={i}>{line}</PageText>)
           ) : (
             <PageText>It didn’t start. If that happens again, run on the Pi: sudo pinest update</PageText>
           )}
-          {button("Try again")}
+          {lost}
+          <PageButtons>
+            {again("Try again")}
+            {update.error && back("Back to the dashboard", "outline")}
+          </PageButtons>
         </Page>
       );
     case "interrupted":
       return (
         <Page title="The update was interrupted">
           <PageText>Maybe the Pi restarted meanwhile. Version {update.to} isn’t completely installed yet, and this goes on from there.</PageText>
-          {button("Finish the update")}
+          {lost}
+          <PageButtons>{again("Finish the update")}</PageButtons>
         </Page>
       );
   }
@@ -150,20 +142,21 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
     return (
       <Page title="No update waiting">
         <PageText>This is ThePiNest {update.version}. The Pi looks for a new version about once a day.</PageText>
-        {back}
+        <PageButtons>{back("Back to the dashboard")}</PageButtons>
       </Page>
     );
   }
   return (
-    <Page title={`Update to ThePiNest ${update.available}?`}>
+    <Page title={`Update to ${update.available}?`}>
       <PageText>
         This is {update.version}. <WhatsNew update={update} />
       </PageText>
       <PageText>
-        It takes a few minutes. DNS and these pages can be away for a moment, and this page reconnects by itself. If the new version doesn’t
-        work here, {update.version} comes back.
+        It takes a few minutes. DNS and these pages can be away for a moment, and this page reconnects by itself.
       </PageText>
-      {button("Update now")}
+      <PageText>If the new version doesn’t work here, {update.version} comes back.</PageText>
+      {lost}
+      <PageButtons>{again("Update now")}</PageButtons>
     </Page>
   );
 }

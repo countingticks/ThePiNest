@@ -1,45 +1,83 @@
 import { type InputHTMLAttributes, type ReactNode, type Ref } from "react";
-import { HouseScene } from "@/components/HouseScene";
+import { useAccount } from "@/components/account";
+import { LOST, type Scene } from "@/components/Drawing";
+import { Landscape, LINK } from "@/components/Landscape";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useTitle } from "@/nav";
+import { Link, pageAbove, usePlace, useTitle } from "@/nav";
 
-/** One white card on the panel, with the house on it unless it's wide. */
-export function Page({ title, wide, actions, children }: {
+/** A page with one thing on it: a card, and the house stands on it. */
+export function Page({ title, wide, actions, scene = {}, noWayBack, waits, children }: {
   title: string;
   wide?: boolean;
   actions?: ReactNode;
+  scene?: Scene;
+  noWayBack?: boolean;
+  /** It says itself that nobody answers, and goes on by itself. */
+  waits?: boolean;
   children?: ReactNode;
 }) {
   useTitle(`${title} · ThePiNest`);
+  const back = pageAbove(usePlace());
+  const { away } = useAccount();
+  const stuck = away && !waits;
   return (
-    <section
-      className={cn(
-        "surface-light mx-auto mb-18 w-[calc(100%-32px)] max-w-[1040px] rounded-2xl bg-panel px-4 pb-12 text-foreground phone:mb-14 phone:w-[calc(100%-24px)] phone:px-3 phone:pb-3",
-        wide ? "pt-12 phone:pt-3" : "pt-8 phone:pt-5",
-      )}
+    <Landscape
+      middle
+      nobody={!!away}
+      scene={stuck ? { ...LOST, street: scene.street } : scene}
+      sky={
+        !noWayBack && (
+          <p className="column relative z-2 -mt-[11px] phone:-mt-[15px]">
+            <Link href={back.href} className={cn(LINK, "inline-flex min-h-11 items-center")}>
+              {back.text}
+            </Link>
+          </p>
+        )
+      }
     >
-      <div className={cn("mx-auto", wide ? "max-w-[880px]" : "max-w-[440px]")}>
-        {!wide && <HouseScene whole />}
-        <div className="rounded-xl bg-card p-7 text-card-foreground phone:px-5 phone:py-6">
+      <section className={cn("surface sheet rounded-b-2xl bg-card p-8 text-foreground phone:px-5 phone:py-6.5", !wide && "max-w-[560px]")}>
+        {stuck && (
+          <p role="status" className="mb-5 text-[15px] leading-[22px]">
+            <span className="font-medium">{away.title}.</span> {away.under}
+          </p>
+        )}
+        <div inert={!!stuck} className={stuck ? "opacity-45" : undefined}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="font-serif text-2xl leading-8 font-medium tracking-[-0.01em]">{title}</h1>
+            <h1 className="font-serif text-[30px] leading-9 font-medium tracking-[-0.015em] text-balance wrap-anywhere">{title}</h1>
             {actions}
           </div>
           {children}
         </div>
-      </div>
-    </section>
+      </section>
+    </Landscape>
   );
 }
 
+/** Until the Pi has said what belongs on it. */
+export const LoadingPage = ({ scene }: { scene?: Scene }) => (
+  <Page title="Loading…" scene={scene}>
+    <Skeleton className="mt-4 h-5 w-3/5" />
+  </Page>
+);
+
 export function PageText({ children }: { children: ReactNode }) {
-  return <p className="mt-2 text-base text-pretty text-muted-foreground">{children}</p>;
+  return <p className="mt-2.5 text-base leading-[25px] text-pretty wrap-anywhere text-muted-foreground">{children}</p>;
+}
+
+/** The buttons at the end of a card, each as wide as the card. */
+export function PageButtons({ children }: { children: ReactNode }) {
+  return <div className="mt-7 flex flex-col gap-2.5">{children}</div>;
 }
 
 export function ErrorLine({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="mt-1.5 text-sm text-destructive">
-      {children}
+    <p role="alert" className="mt-2 flex gap-2 text-[15px] leading-[21px] text-destructive">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="mt-[1.5px] shrink-0">
+        <circle cx="9" cy="9" r="7.2" />
+        <path d="M9 5.2v4.6M9 12.6v.1" />
+      </svg>
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </p>
   );
 }
@@ -49,32 +87,44 @@ export function AdminName() {
   return <input type="text" name="username" autoComplete="username" value="admin" readOnly hidden />;
 }
 
-export function PasswordField({ id, label, hint, error, ref, ...props }: InputHTMLAttributes<HTMLInputElement> & {
+/** `end` stands behind what someone types, and belongs to it. */
+export function Field({ id, label, hint, error, end, disabled, ref, ...props }: InputHTMLAttributes<HTMLInputElement> & {
   id: string;
   label: string;
   hint?: string;
-  error?: string;
+  error?: string | null;
+  end?: string;
   ref: Ref<HTMLInputElement>;
 }) {
   return (
     <div className="mt-5">
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-[15px] leading-5 font-medium">
         {label}
       </label>
-      <input
-        ref={ref}
-        id={id}
-        type="password"
-        aria-invalid={!!error}
-        aria-describedby={`${id}-note`}
+      <div
         className={cn(
-          "mt-1.5 h-11 w-full rounded-lg border bg-card px-3 text-base text-foreground [color-scheme:light] disabled:opacity-50",
-          error ? "border-destructive" : "border-foreground/40",
+          "mt-[7px] flex h-12 items-center rounded-[10px] bg-card focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-ring",
+          error ? "border-2 border-destructive" : "border border-input",
+          disabled && "opacity-45",
         )}
-        {...props}
-      />
+      >
+        <input
+          ref={ref}
+          id={id}
+          disabled={disabled}
+          aria-invalid={!!error}
+          aria-describedby={end ? `${id}-end ${id}-note` : `${id}-note`}
+          className="h-full min-w-0 flex-1 rounded-[10px] bg-transparent px-3.5 text-base text-foreground outline-none"
+          {...props}
+        />
+        {end && (
+          <span id={`${id}-end`} className="shrink-0 pr-3.5 text-base text-muted-foreground">
+            {end}
+          </span>
+        )}
+      </div>
       <div id={`${id}-note`}>
-        {error ? <ErrorLine>{error}</ErrorLine> : hint && <p className="mt-1.5 text-sm text-muted-foreground">{hint}</p>}
+        {error ? <ErrorLine>{error}</ErrorLine> : hint && <p className="mt-2 text-sm leading-5 text-muted-foreground">{hint}</p>}
       </div>
     </div>
   );

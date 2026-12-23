@@ -1,10 +1,10 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { ApiError, post } from "@/api";
-import { HEADING, Section } from "@/dashboard/Section";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { countdown, number } from "@/dashboard/format";
 import { isBroken } from "@/dashboard/headline";
+import { Topic } from "@/dashboard/Topic";
 import type { Count, Status } from "@/dashboard/types";
 
 const PAUSES = [
@@ -29,44 +29,44 @@ function useSecondsLeft(until: number | null | undefined, piTime: number) {
 function Table({ title, label, rows }: { title: string; label: string; rows: Count[] }) {
   return (
     <div>
-      <h3 className="mb-1.5 text-sm text-muted-foreground">{title}</h3>
+      <h3 className="mb-1.5 text-[15px] leading-[22px] text-muted-foreground">{title}</h3>
       {rows.length ? (
-        <table aria-label={label} className="w-full table-fixed text-sm">
+        <table aria-label={label} className="w-full table-fixed text-[15px] leading-[22px]">
           <tbody>
             {rows.map((row) => (
               <tr key={row.name}>
-                <th scope="row" className="w-[76%] py-1.5 pr-3 text-left font-normal wrap-anywhere">
+                <th scope="row" className="w-[76%] py-[7px] pr-3 text-left font-normal wrap-anywhere">
                   {row.name}
                 </th>
-                <td className="py-1.5 text-right text-muted-foreground tabular-nums">{number(row.count)}</td>
+                <td className="py-[7px] text-right text-muted-foreground tabular-nums">{number(row.count)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <p className="py-1.5 text-sm">Nothing yet today</p>
+        <p className="py-[7px] text-[15px] leading-[22px]">Nothing yet today</p>
       )}
     </div>
   );
 }
 
-function whyNoNumbers(status: Status, down: boolean) {
+const COMMAND = <span className="font-mono text-[15px] wrap-anywhere text-foreground">sudo pinest password pihole</span>;
+
+function whyNoNumbers(status: Status, down: boolean): ReactNode {
   if (down) return "No numbers while Pi-hole is down.";
   switch (status.pihole.state) {
     case "loading":
       return "Reading Pi-hole’s numbers…";
     case "setup":
-      return status.signedIn ? "The numbers need a Pi-hole app password. On the Pi, run: sudo pinest password pihole" : "No numbers yet.";
+      return status.signedIn ? <>The numbers need a Pi-hole app password. On the Pi, run {COMMAND}</> : "No numbers yet.";
     case "refused":
-      return status.signedIn
-        ? "Pi-hole refused the app password. On the Pi, run: sudo pinest password pihole"
-        : "No numbers right now.";
+      return status.signedIn ? <>Pi-hole refused the app password. On the Pi, run {COMMAND}</> : "No numbers right now.";
     default:
       return "Can’t read Pi-hole’s numbers right now.";
   }
 }
 
-export function Pihole({ status, refresh }: { status: Status; refresh: () => Promise<void> }) {
+export function Pihole({ status, offline, refresh }: { status: Status; offline: boolean; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const p = status.pihole;
@@ -75,6 +75,7 @@ export function Pihole({ status, refresh }: { status: Status; refresh: () => Pro
   const ok = !down && p.state === "ok" && p.total !== undefined && p.blocked !== undefined;
   const left = useSecondsLeft(p.pausedUntil, status.time);
   const paused = p.paused && left !== 0;
+  const admin = status.signedIn && ok && !offline;
 
   const pause = async (minutes: number) => {
     setBusy(true);
@@ -90,58 +91,54 @@ export function Pihole({ status, refresh }: { status: Status; refresh: () => Pro
   };
 
   return (
-    <Section label="Pi-hole">
-      <div className="flex flex-col gap-9">
-        <div className="flex flex-wrap items-start justify-between gap-4 phone:flex-col">
-          <div>
-            <h2 className={HEADING}>Pi-hole</h2>
-            <p className="mt-1.5 text-base text-muted-foreground">
-              {ok ? (
-                <>
-                  Blocked <span className="text-foreground">{number(p.blocked!)}</span> of {number(p.total!)} requests today, {p.percent}%
-                </>
-              ) : (
-                whyNoNumbers(status, down)
-              )}
-            </p>
-            {ok && paused && (
-              <p className="mt-0.5 text-base">
-                Blocking is paused{left !== null && <span className="tabular-nums"> for {countdown(left)}</span>}
-              </p>
-            )}
-            {failed && (
-              <p role="alert" className="mt-0.5 text-base text-over">
-                Pi-hole didn’t answer. Try again.
-              </p>
-            )}
-          </div>
-          {status.signedIn && ok && !paused && (
-            <Menu>
-              <MenuTrigger disabled={busy} className={buttonVariants({ variant: "outline" })}>
-                Pause blocking
-              </MenuTrigger>
-              <MenuContent>
-                {PAUSES.map(([minutes, text]) => (
-                  <MenuItem key={minutes} onClick={() => pause(minutes)}>
-                    {text}
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
+    <section aria-label="Pi-hole" className="min-w-0">
+      <Topic title="Pi-hole" drawing="shield">
+        {admin && !paused && (
+          <Menu>
+            <MenuTrigger disabled={busy} className={buttonVariants({ variant: "outline" })}>
+              Pause blocking
+            </MenuTrigger>
+            <MenuContent>
+              {PAUSES.map(([minutes, text]) => (
+                <MenuItem key={minutes} onClick={() => pause(minutes)}>
+                  {text}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        )}
+        {admin && paused && (
+          <Button variant="outline" disabled={busy} onClick={() => pause(0)}>
+            Resume now
+          </Button>
+        )}
+      </Topic>
+      <div className="mt-2 space-y-1 text-base leading-[25px]">
+        <p className="text-muted-foreground">
+          {ok ? (
+            <>
+              Blocked <span className="text-foreground">{number(p.blocked!)}</span> of {number(p.total!)} requests today
+              {!!p.total && `, ${p.percent}%`}
+            </>
+          ) : (
+            whyNoNumbers(status, down)
           )}
-          {status.signedIn && ok && paused && (
-            <Button variant="outline" disabled={busy} onClick={() => pause(0)}>
-              Resume now
-            </Button>
-          )}
-        </div>
-        {ok && p.domains && p.devices && (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-x-16 gap-y-8">
-            <Table title="Most blocked" label="Most blocked today" rows={p.domains} />
-            <Table title="Busiest devices" label="Busiest devices today, by requests" rows={p.devices} />
-          </div>
+        </p>
+        {ok && paused && (
+          <p>Blocking is paused{left !== null && <span className="tabular-nums"> for {countdown(left)}</span>}</p>
+        )}
+        {failed && (
+          <p role="alert" className="text-over">
+            Pi-hole didn’t answer. Try again.
+          </p>
         )}
       </div>
-    </Section>
+      {ok && p.domains && p.devices && (
+        <div className="mt-6.5 grid grid-cols-2 gap-x-10 gap-y-6.5 phone:grid-cols-1">
+          <Table title="Most blocked" label="Most blocked today" rows={p.domains} />
+          <Table title="Busiest devices" label="Busiest devices today, by requests" rows={p.devices} />
+        </div>
+      )}
+    </section>
   );
 }

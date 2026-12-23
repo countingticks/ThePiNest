@@ -17,7 +17,8 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 | `tests/` | Tests for `pinest/`. `tests/debian` installs and updates a release in a clean Debian, and has an app that tries to break out |
 | `tools/` | `package.sh` makes the release download, `build_apps.py` builds their pages in a closed container, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
 | `.github/workflows` | The same checks on GitHub for every push, the release, and publishing the apps |
-| `base/home`, `base/dashboard`, `base/apps` | `server/` is a Python API on localhost, `web/` is the page |
+| `base/home`, `base/dashboard`, `base/apps` | `server/` is a Python API on localhost, each with its own user and rights |
+| `base/web` | Their three pages, in one project: `src/home`, `src/dashboard` and `src/apps`. They share one address, and with it the sign-in |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
@@ -39,7 +40,7 @@ permission all come from it.
 | `check` | What must answer: `http://…`, `tcp://host:port` or `dns://ip:port`. Apps get `unix:` with their door |
 | `restart` | What a restart does, shown before confirming. `{domain}` becomes the home's domain |
 | `port` | Only for things that aren't websites, such as a game server |
-| `[web]` | A website: `subdomain` and `port`. `start` is the path to open first. With `files`, Caddy serves that folder and sends only `/api` to the port. `strict` adds security headers |
+| `[web]` | A website: `subdomain` and `port`. `start` is the path to open first. ThePiNest's own pages have a `path` on the home's address instead, see `pages_site` in `generate.py` |
 | `[home_page]` | Lists it on the home page: `description`, and its own `name` or `check` if they differ |
 
 ## Commands
@@ -48,10 +49,10 @@ permission all come from it.
 python -m unittest discover tests -t .              # tests for pinest/
 python -m pinest generate pinest/pinest.example.toml out    # writes every generated file into out/, to look at
 cd base/dashboard/server && python -m unittest     # the dashboard's tests; the same in base/home/server and base/apps/server
-npm --prefix base/home/web ci                      # exact packages; the same for base/dashboard/web and base/apps/web
-npm --prefix base/home/web run build               # type-checks and writes web/dist; the same for the other two
-python base/dashboard/server/sample.py             # the dashboard's API with made-up data, then:
-npm --prefix base/dashboard/web run dev           # the same in base/apps
+npm --prefix base/web ci                           # exact packages for the pages
+npm --prefix base/web run build                    # type-checks and writes dist
+python base/dashboard/server/sample.py             # the dashboard's API with made-up data, and base/apps/server/sample.py for the apps. Then:
+npm --prefix base/web run dev                      # the pages, at http://localhost:5174
 python tools/build_apps.py                         # the pages of apps that need it, with Docker or Podman
 python tools/package_apps.py                       # out/apps: every app, packed, and the list
 tools/package.sh                                   # out/thepinest.tar.gz, from the last commit and the built pages
@@ -112,6 +113,9 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - The apps page is a program of its own, with a user of its own, and it can only start `pinest-store-work.service`. That unit reads the request the page wrote, and
   `asked.py` doesn't trust it: only install, move or remove, an id, an address, and whether the data goes too. Never a path, a web address, a version or a command.
   `tests/debian/page.sh` tries to get further as the page's user.
+- Signing in counts for `http://home.internal` and nothing else. The cookie never gets a `Domain`: the browser would then send it to every app. Every request that changes
+  something has to come from that address (`Origin`), because apps count as the same site.
+- The old addresses `dashboard.` and `apps.` only lead to the new ones, with temporary redirects. A page of 0.2.0 that's still open needs `/api/status` there.
 - An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
   Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.
 - Code from an app or its packages only runs in its box, or in the container of `build_apps.py`. Never in a job that may write to the repository.

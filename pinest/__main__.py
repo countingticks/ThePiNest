@@ -186,7 +186,7 @@ def pages(settings, title):
     """Where everything is, and how to sign in."""
     lines = [title, f"  Home page   http://{settings.domain}"]
     if settings.dashboard:
-        lines += [f"  Dashboard   http://dashboard.{settings.domain}", f"  Apps        http://apps.{settings.domain}"]
+        lines += [f"  Dashboard   http://{settings.domain}/dashboard", f"  Apps        http://{settings.domain}/apps"]
     lines.append(f"  Pi-hole     http://pihole.{settings.domain}")
     if Path(PIHOLE_PASSWORD).exists():
         lines.append(f"Pi-hole has a random password: sudo cat {PIHOLE_PASSWORD}")

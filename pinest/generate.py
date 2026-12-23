@@ -23,7 +23,7 @@ PROVIDERS = {
 
 def generate(settings, parts):
     """{path on the Pi: content} for these settings. parts come from base_parts(), plus the installed apps."""
-    _no_clashes(parts)
+    _no_clashes(settings, parts)
     files = {f"/etc/caddy/pinest/{p['id']}.caddy": caddy_site(settings, p) for p in parts if "web" in p}
     files[f"{GENERATED}/pihole.json"] = _json(pihole_settings(settings))
     files[f"{GENERATED}/home.json"] = _json(home_page_list(settings, parts))
@@ -34,13 +34,13 @@ def generate(settings, parts):
     files[f"{GENERATED}/dashboard.json"] = _json(dashboard_list(settings, parts))
     files[f"{GENERATED}/dashboard.env"] = _env(
         DASHBOARD_SERVICES=f"{GENERATED}/dashboard.json",
-        DASHBOARD_ORIGINS=f"http://dashboard.{settings.domain}",
+        DASHBOARD_ORIGINS=f"http://{settings.domain}",
         DASHBOARD_CONFIG=PASSWORDS,
         WATCHDOG_STATE="/run/pinest-watchdog/state.json")
     files["/etc/polkit-1/rules.d/50-pinest.rules"] = restart_rules(parts, settings.dashboard)
     if settings.dashboard:
         files[f"{GENERATED}/apps.json"] = _json({"domain": settings.domain, "apps": [{"id": a.id, "address": a.address} for a in settings.apps]})
-        files[f"{GENERATED}/apps.env"] = _env(STORE_ORIGIN=f"http://apps.{settings.domain}", STORE_DASHBOARD_ORIGIN=f"http://dashboard.{settings.domain}")
+        files[f"{GENERATED}/apps.env"] = _env(STORE_ORIGIN=f"http://{settings.domain}")
         files["/etc/polkit-1/rules.d/50-pinest-store.rules"] = STORE_RULES
     if settings.security_updates:
         files["/etc/apt/apt.conf.d/20auto-upgrades"] = (
@@ -59,10 +59,10 @@ def _env(**values):
     return f"# {NOTE}\n" + "".join(f"{key}={value}\n" for key, value in values.items())
 
 
-def _no_clashes(parts):
+def _no_clashes(settings, parts):
     for what, values in (
         ("id", [p["id"] for p in parts]),
-        ("web address", [p["web"]["subdomain"] for p in parts if "web" in p]),
+        ("web address", [web_address(settings, p) for p in parts if "web" in p]),
         ("port", [place["port"] for p in parts for place in (p.get("web", {}), p) if "port" in place]),
     ):
         double = {v for v in values if values.count(v) > 1}
@@ -73,8 +73,12 @@ def _no_clashes(parts):
 # ── Web addresses ──────────────────────────────────────────────────────────
 
 def host(settings, part):
-    subdomain = part["web"]["subdomain"]
-    return f"{subdomain}.{settings.domain}" if subdomain else settings.domain
+    """The name in its web address. The pages of ThePiNest itself share the home's own, so signing in on one counts on all of them."""
+    return f"{part['web']['subdomain']}.{settings.domain}" if "subdomain" in part["web"] else settings.domain
+
+
+def web_address(settings, part):
+    return f"http://{host(settings, part)}{part['web'].get('path', '').rstrip('/')}"
 
 
 STRICT = """\
@@ -100,17 +104,20 @@ APP = """\
 
 def caddy_site(settings, part):
     web = part["web"]
+    if web.get("path") == "/":
+        return pages_site(settings)
+    if "path" in web:
+        return old_address(settings, part)
     # An app has a door instead of a port, see apps.py.
     program = f"unix/{web['door']}" if "door" in web else f"localhost:{web['port']}"
-    body = APP if "door" in web else STRICT if web.get("strict") else ""
+    body = APP if "door" in web else ""
     if "files" in web:
-        folder = web.get("root") or f"{RELEASE}/{part['folder'].parent.name}/{part['folder'].name}"
         body += f"""\
 	handle /api/* {{
 		reverse_proxy {program}
 	}}
 	handle {{
-		root * {folder}/{web['files']}
+		root * {web['root']}/{web['files']}
 		try_files {{path}} /index.html
 		file_server
 	}}
@@ -120,6 +127,78 @@ def caddy_site(settings, part):
             body += f"\tredir / {web['start']}\n"
         body += f"\treverse_proxy {program}\n"
     return f"# {NOTE}\nhttp://{host(settings, part)} {{\n{body}}}\n"
+
+
+# The home page, the dashboard and the apps page: one address, one sign-in, three programs. The browser sends the cookie of signing in only to
+# this exact address, never to an app's. The home page's program doesn't need it, so it doesn't get it.
+PAGES = """\
+	handle /api/services {
+		reverse_proxy localhost:9000 {
+			header_up -Cookie
+		}
+	}
+"""
+ADMIN_PAGES = """\
+	handle /api/dashboard/* {
+		uri replace /api/dashboard/ /api/ 1
+		reverse_proxy localhost:9001
+	}
+	handle /api/apps {
+		reverse_proxy localhost:9002
+	}
+	handle /api/apps/* {
+		reverse_proxy localhost:9002
+	}
+"""
+
+
+def pages_site(settings):
+    body = STRICT + PAGES
+    if settings.dashboard:
+        body += ADMIN_PAGES
+    else:
+        body += "\t@pages path /dashboard* /apps* /sign-in /password /update /work\n\tredir @pages /\n"
+    return f"""\
+# {NOTE}
+http://{settings.domain} {{
+{body}\
+	handle /api/* {{
+		respond 404
+	}}
+	handle {{
+		root * {RELEASE}/base/web/dist
+		try_files {{path}} /index.html
+		file_server
+	}}
+}}
+"""
+
+
+def old_address(settings, part):
+    """dashboard. and apps. had pages of their own until 0.2.0, and they're still quick to type. Never a permanent redirect: browsers keep
+    those, and after going back to an older version its pages couldn't be opened."""
+    home, moved = f"http://{settings.domain}", ""
+    if part["id"] == "dashboard":
+        # A page of 0.2.0 that's still open asks this until it sees that the new version runs, and then loads itself again.
+        moved = f"""\
+	handle /api/status {{
+		reverse_proxy localhost:{part['web']['port']}
+	}}
+	redir /admin/login {home}/sign-in
+	redir /admin/password {home}/password
+	redir /admin/update {home}/update
+	@logs path_regexp logs ^/admin/logs/([a-z0-9-]+)$
+	redir @logs {home}/dashboard/logs/{{re.logs.1}}
+"""
+    return f"""\
+# {NOTE}
+http://{part['id']}.{settings.domain} {{
+{moved}\
+	handle {{
+		redir {web_address(settings, part)}
+	}}
+}}
+"""
 
 
 # ── DNS ────────────────────────────────────────────────────────────────────
@@ -182,7 +261,7 @@ def home_page_list(settings, parts):
             continue
         entry = {"id": p["id"], "name": page.get("name", p["name"]), "description": page["description"]}
         if "web" in p:
-            entry["url"] = f"http://{host(settings, p)}"
+            entry["url"] = web_address(settings, p)
         else:
             entry["address"] = f"{p['id']}.{settings.domain}:{p['port']}"
         entries.append(entry | {"check": page.get("check", p["check"])})

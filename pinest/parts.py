@@ -9,7 +9,7 @@ BASE = ("pihole", "unbound", "home", "caddy", "dashboard", "apps")   # folders i
 
 ALLOWED = {
     "": {"id", "name", "the", "unit", "port", "check", "restart", "web", "home_page"},
-    "web": {"subdomain", "port", "start", "files", "strict"},
+    "web": {"subdomain", "path", "port", "start"},
     "home_page": {"name", "description", "check"},
 }
 
@@ -41,10 +41,12 @@ def load_part(folder):
     need(re.match(r"(http|tcp|dns)://", part["check"]), "check must start with http://, tcp:// or dns://")
     web = part.get("web")
     if web is not None:
-        need(re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?)?", web.get("subdomain", "?")), "web.subdomain is missing or not a name")
+        if "path" in web:
+            need("subdomain" not in web and re.fullmatch(r"/[a-z]*", web["path"]), "web.path must be a path such as /apps, without a subdomain")
+        else:
+            need(re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", web.get("subdomain", "?")), "web.subdomain is missing or not a name")
         need(type(web.get("port")) is int and 0 < web["port"] < 65536, "web.port is missing or not a port")
         need(re.fullmatch(r"/[A-Za-z0-9/_-]*", web.get("start", "/")), "web.start must be a path")
-        need(re.fullmatch(r"[A-Za-z0-9/_-]+", web.get("files", "x")), "web.files must be a folder inside the part")
     if "port" in part:
         need(type(part["port"]) is int and 0 < part["port"] < 65536, "port isn't a port")
     if "home_page" in part:

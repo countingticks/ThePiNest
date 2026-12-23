@@ -6,10 +6,8 @@ check = "http://127.0.0.1:9001/api/status"
 restart = "This page loses its connection for a few seconds."
 
 [web]
-subdomain = "dashboard"
+path = "/dashboard"   # one of the pages in base/web
 port = 9001
-files = "web/dist"
-strict = true         # headers that stop other pages from using this one
 
 [home_page]
 name = "Pi dashboard"

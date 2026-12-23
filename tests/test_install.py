@@ -235,9 +235,8 @@ class PiTest(unittest.TestCase):
         # The parts without their built pages, which a fresh checkout doesn't have.
         self.root = self.folder / "release"
         shutil.copytree(ROOT / "base", self.root / "base", ignore=shutil.ignore_patterns("node_modules", "dist", "src", "__pycache__"))
-        for page in ("home", "dashboard", "apps"):
-            (self.root / f"base/{page}/web/dist").mkdir(parents=True, exist_ok=True)
-            (self.root / f"base/{page}/web/dist/index.html").write_text("page")
+        (self.root / "base/web/dist").mkdir(parents=True)
+        (self.root / "base/web/dist/index.html").write_text("page")
 
     def ask_app(self, door):
         """An app answers when it runs, unless its program says broken."""
@@ -461,7 +460,7 @@ class InstallTest(PiTest):
             (lambda: self.pi.write("/proc/device-tree/model", "Other board"), "isn't a Raspberry Pi"),
             (lambda: setattr(self.pi, "ports", listening.format(80, "nginx")), "Port 80 is already used by nginx"),
             (lambda: setattr(self.pi, "ports", listening.format(9000, "python3")), "Port 9000 is already used by python3"),
-            (lambda: (self.root / "base/home/web/dist/index.html").unlink(), "home page isn't built"),
+            (lambda: (self.root / "base/web/dist/index.html").unlink(), "pages aren't built"),
         ):
             with self.subTest(message):
                 self.setUp()

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Pi dashboard API, on 127.0.0.1:9001 (Caddy forwards http://dashboard.home.internal/api/* here).
+"""Pi dashboard API, on 127.0.0.1:9001 (Caddy forwards http://home.internal/api/dashboard/* here, as /api/*).
 
 Anyone at home:
   GET  /api/status            readings, warnings, service states and Pi-hole totals
   GET  /api/history?range=    1h, 24h or 7d
   POST /api/sign-in           {"password": "..."}
-  GET  /api/session           whether someone is signed in. The apps page asks it for its own visitors
+  GET  /api/session           whether someone is signed in. The home page asks this, and the apps page's program
 Signed in only (status then also has Pi-hole's lists and recent actions):
   POST /api/sign-out
   POST /api/password          {"current": "...", "new": "..."} also changes Pi-hole's page
@@ -20,13 +20,13 @@ Standard library only. It never runs as root: a polkit rule lets its user restar
 
 import json
 import os
+import re
 import signal
 import threading
 import time
 import uuid
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -48,7 +48,7 @@ LIMITS = {
 
 HOST = os.environ.get("DASHBOARD_HOST", "127.0.0.1")
 PORT = int(os.environ.get("DASHBOARD_PORT", "9001"))
-ORIGINS = set(os.environ.get("DASHBOARD_ORIGINS", "http://dashboard.home.internal").split())
+ORIGINS = set(os.environ.get("DASHBOARD_ORIGINS", "http://home.internal").split())
 CONFIG_DIR = Path(os.environ.get("DASHBOARD_CONFIG", "/etc/pinest/dashboard"))
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/pinest-dashboard"))
 SERVICES_FILE = Path(os.environ.get("DASHBOARD_SERVICES", "/etc/pinest/generated/dashboard.json"))
@@ -58,7 +58,10 @@ EVERY = 5                 # seconds between looks at the Pi and its services
 UPDATES_EVERY = 3600      # seconds between counts of waiting updates
 RESTART_TIMEOUT = 60      # seconds a service gets to answer again after a restart
 GOING_AWAY_AFTER = 0.7    # seconds, so the answer reaches the browser before the connection drops
-COOKIE = "dashboard_session"
+COOKIE = "pinest_session"
+# An app can set a cookie with this name for every address at home, next to the real one. So all of them are tried, and nothing else in the header matters.
+COOKIES = re.compile(rf"(?:^|;)\s*{COOKIE}=([\w-]{{20,100}})(?=\s*(?:;|$))")
+MAX_COOKIES = 20
 PAUSE_MINUTES = {0, 5, 30, 60}
 
 
@@ -414,11 +417,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(500, {"error": "failed"})
 
     def token(self):
-        try:
-            cookie = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
-        except CookieError:
-            return None
-        return cookie.value if cookie else None
+        """The one of a session that's still going on."""
+        found = COOKIES.findall(self.headers.get("Cookie", ""))[:MAX_COOKIES]
+        return next((token for token in found if self.dashboard.auth.check(token, False)), None)
 
     def signed_in(self, active=False):
         # Polling isn't activity: the page adds this header when someone clicked or typed.
@@ -457,7 +458,7 @@ class Handler(BaseHTTPRequestHandler):
     def post(self):
         path = urlsplit(self.path).path
         body = self.read_body()      # also when it's refused: closing before that can lose the answer
-        # Other pages at home (such as Pi-hole's) count as the same site for cookies, so check who's asking.
+        # Apps and other pages at home (such as Pi-hole's) count as the same site for cookies, so check who's asking.
         if self.headers.get("Origin") not in self.origins:
             return self.send_json(403, {"error": "origin"})
         if body is None:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The dashboard API with made-up data, for working on the page on any computer. Not installed on the Pi.
 
-    python sample.py            then npm run dev in ../web
+    python sample.py            then npm run dev in ../../web
 
-The password is "sample-password". Open http://localhost:5173/sample/<scenario> to change what the page shows:
+The password is "sample-password". Open http://localhost:5174/sample/<scenario> to change what the page shows:
 fine, home-down, unanswering, gave-up, starting, hot, problems, warnings, updates, no-pihole, pihole-setup, no-history,
 new-version (the update works), bad-version (it goes back), updating, updated, update-failed, update-interrupted,
 wont-start (restarts fail), lost (stops answering) and signed-out (ends every session).
@@ -234,7 +234,7 @@ def fill_history(history):
 
 
 class SampleHandler(server.Handler):
-    origins = {"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"}
+    origins = {"http://localhost:5174", "http://127.0.0.1:5174", "http://localhost:4173"}
 
     def answer(self, handle):
         dash = self.dashboard
@@ -271,7 +271,7 @@ class SampleHandler(server.Handler):
             dash.look()
             dash.look()
         self.send_response(302)
-        self.send_header("Location", "/")
+        self.send_header("Location", "/dashboard")
         self.end_headers()
 
 

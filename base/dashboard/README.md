@@ -1,23 +1,22 @@
 # Pi dashboard
 
-The page at `dashboard.` and the home's domain, such as `http://dashboard.home.internal`: is the Pi OK, and if not, fix it from here. Anyone at home sees the state of the Pi.
+The page at `/dashboard` on the home's domain, such as `http://home.internal/dashboard`: is the Pi OK, and if not, fix it from here. Anyone at home sees the state of the Pi.
 Signing in adds restarts, logs, pausing Pi-hole and what Pi-hole blocks most.
 
 ```
 dashboard/
 ├── part.toml                what pinest needs to know about it
 ├── pinest-dashboard.service, pinest-watchdog.service, pinest-update.service   systemd units
-├── server/                  API on 127.0.0.1:9001 (Python standard library only)
-│   ├── server.py             requests, warnings, restarts. The warning limits are at the top
-│   ├── pi.py                 reads the Pi, runs systemctl and journalctl
-│   ├── pihole.py             Pi-hole's numbers and pausing
-│   ├── auth.py               password, sessions, sign-in limits
-│   ├── history.py            7 days of readings
-│   ├── updates.py            whether there's a new release, and how far an update is
-│   ├── passwords.py          saves the two passwords, for `pinest password`
-│   ├── watchdog.py           restarts stuck services, a separate program. Its limits are at the top
-│   └── sample.py, sample-services.json, test_server.py   made-up data and tests
-└── web/                     Vite + React + TypeScript + Tailwind source, built into web/dist
+└── server/                  API on 127.0.0.1:9001 (Python standard library only)
+    ├── server.py             requests, warnings, restarts. The warning limits are at the top
+    ├── pi.py                 reads the Pi, runs systemctl and journalctl
+    ├── pihole.py             Pi-hole's numbers and pausing
+    ├── auth.py               password, sessions, sign-in limits
+    ├── history.py            7 days of readings
+    ├── updates.py            whether there's a new release, and how far an update is
+    ├── passwords.py          saves the two passwords, for `pinest password`
+    ├── watchdog.py           restarts stuck services, a separate program. Its limits are at the top
+    └── sample.py, sample-services.json, test_server.py   made-up data and tests
 ```
 
 `pinest` installs it. The app is in `/opt/pinest/base/dashboard`, its history in `/var/lib/pinest-dashboard`. It runs as the user `pinest`, who may
@@ -27,11 +26,11 @@ only restart the units in its list and the Pi, and start an update.
 
 | Address | What it is |
 |---|---|
-| `/` | Everything at a glance. Restarting things needs signing in |
-| `/admin/login` | Sign in. Pages below lead here first, and back afterwards |
-| `/admin/password` | Change the admin password |
-| `/admin/update` | Update ThePiNest: what will happen, how far it is, and how it ended |
-| `/admin/logs/<id>` | The last 100 log lines of a service, such as `/admin/logs/pihole` |
+| `/dashboard` | Everything at a glance. Restarting things needs signing in |
+| `/sign-in` | Sign in, for the home page and the apps page too. Pages below lead here first, and back afterwards |
+| `/password` | Change the admin password |
+| `/update` | Update ThePiNest: what will happen, how far it is, and how it ended |
+| `/dashboard/logs/<id>` | The last 100 log lines of a service, such as `/dashboard/logs/pihole` |
 
 ## The two passwords
 
@@ -99,14 +98,14 @@ before comes back. [What that covers](../../docs/install.md#later). Its log: `su
 
 ## Work on it
 
-The page and API run on the PC with made-up data. In two terminals, from `dashboard/`:
+The page is in [`base/web`](../web), with the home page and the apps page. It and the API run on the PC with made-up data. In two terminals, from `base/`:
 
 ```bash
-python server/sample.py
+python dashboard/server/sample.py
 npm --prefix web run dev
 ```
 
-Open `http://localhost:5173`. The password, and the addresses that show each state (such as `/sample/hot`), are at the top of
+Open `http://localhost:5174/dashboard`. The password, and the addresses that show each state (such as `/sample/hot`), are at the top of
 `server/sample.py`. Tests, from `server/`: `python -m unittest`
 
 ## Without it

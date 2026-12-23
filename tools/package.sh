@@ -10,12 +10,10 @@ trap 'rm -rf "$stage"' EXIT
 
 # From git, so it has no local files in it, and the line endings and permissions are right everywhere.
 git archive --prefix=thepinest/ HEAD -- install.sh pinest base docs README.md LICENSE \
-  ':!base/home/web/src' ':!base/dashboard/web/src' ':!base/apps/web/src' ':!docs/images' | tar -C "$stage" -xf -
-for page in home dashboard apps; do
-  dist="base/$page/web/dist"
-  [ -f "$dist/index.html" ] && [ -f "$dist/licenses.md" ] || { echo "Build the $page page first: npm --prefix base/$page/web run build"; exit 1; }
-  cp -R "$dist" "$stage/thepinest/$dist"
-done
+  ':!base/web/src' ':!docs/images' | tar -C "$stage" -xf -
+dist=base/web/dist
+[ -f "$dist/index.html" ] && [ -f "$dist/licenses.md" ] || { echo "Build the pages first: npm --prefix base/web run build"; exit 1; }
+cp -R "$dist" "$stage/thepinest/$dist"
 
 mkdir -p out
 # The same content always gives the same file: sorted, with the date of the commit and nobody's name in it.

@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 from . import VERSION, apps
 from . import dns as dns_client
-from .generate import PASSWORDS, PROVIDERS, STORE_UNIT, STORE_USER, UPDATE_UNIT, USER, generate, host, pihole_settings
+from .generate import PASSWORDS, PROVIDERS, STORE_UNIT, STORE_USER, UPDATE_UNIT, USER, generate, host, pihole_settings, web_address
 from .machine import CommandError, InstallError, failure
 from .parts import ROOT, base_parts
 from .settings import BLOCKLISTS
@@ -128,6 +128,9 @@ class Installer:
 
     def host(self, part):
         return host(self.settings, part)
+
+    def address(self, part):
+        return web_address(self.settings, part)
 
     def active(self, unit):
         return self.m.run("systemctl", "is-active", "--quiet", unit)[0]
@@ -330,9 +333,8 @@ class Installer:
             found.append(f"This needs Raspberry Pi OS based on Debian 13, and this is {release.get('PRETTY_NAME', 'something else')}.")
         if not self.any_machine and not (self.m.read("/proc/device-tree/model") or "").startswith("Raspberry Pi"):
             found.append("This isn't a Raspberry Pi.")
-        for page in ("home", "dashboard", "apps"):
-            if not (self.root / f"base/{page}/web/dist/index.html").is_file():
-                found.append(f"The {page} page isn't built. Use a release download, or run: npm --prefix base/{page}/web run build")
+        if not (self.root / "base/web/dist/index.html").is_file():
+            found.append("The pages aren't built. Use a release download, or run: npm --prefix base/web run build")
         free = shutil.disk_usage(self.m.root).free
         if free < 2 * 1024**3:
             found.append(f"There's only {free / 1024**3:.1f} GB free. It needs 2 GB.")
@@ -752,8 +754,8 @@ class Installer:
         pages = {f"http://{s.domain}": (s.domain, "/"), "the home page's list": (s.domain, "/api/services"),
                  f"http://pihole.{s.domain}": (f"pihole.{s.domain}", "/admin/login")}
         if s.dashboard:
-            pages["the dashboard"] = (f"dashboard.{s.domain}", "/api/status")
-            pages["the apps page"] = (f"apps.{s.domain}", "/api/apps")
+            pages["the dashboard"] = (s.domain, "/api/dashboard/status")
+            pages["the apps page"] = (s.domain, "/api/apps")
         silent = [name for name, (host, path) in pages.items()
                   if not self.wait_for(lambda: self.http(f"http://127.0.0.1{path}", host) == 200)]
         if not self.wait_for(lambda: self.active("pinest-watchdog"), 5):

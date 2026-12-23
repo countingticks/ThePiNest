@@ -270,8 +270,8 @@ class DoctorTest(test_install.PiTest):
         self.only(PROBLEM, "doesn't lead nest.example.com", "pinest apply")
 
     def test_a_silent_page(self):
-        self.http = lambda url, host=None: 502 if host == "dashboard.nest.example.com" else 200
-        self.only(PROBLEM, "http://dashboard.nest.example.com doesn't answer", "restart pinest-dashboard caddy")
+        self.http = lambda url, host=None: 502 if "/api/dashboard/" in url else 200
+        self.only(PROBLEM, "http://nest.example.com/dashboard doesn't answer", "restart pinest-dashboard caddy")
 
     def test_the_router(self):
         for four, six, level, what in (

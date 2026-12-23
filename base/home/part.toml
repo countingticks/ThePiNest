@@ -6,6 +6,5 @@ check = "http://127.0.0.1:9000/api/services"
 restart = "The service list on the home page is unavailable for a few seconds."
 
 [web]
-subdomain = ""        # the domain itself
+path = "/"            # on the home's own address, with the other pages in base/web
 port = 9000
-files = "web/dist"    # Caddy serves the page, and only /api goes to the port

@@ -52,10 +52,29 @@ class GenerateTest(unittest.TestCase):
         first = lambda name: re.search(r"^http://\S+", made[f"/etc/caddy/pinest/{name}.caddy"], re.M)[0]
         self.assertEqual([first(n) for n in ("home", "pihole", "dashboard")],
                          ["http://nest.example.com", "http://pihole.nest.example.com", "http://dashboard.nest.example.com"])
-        self.assertIn("root * /opt/pinest/base/home/web/dist\n", made["/etc/caddy/pinest/home.caddy"])
-        self.assertIn("frame-ancestors 'none'", made["/etc/caddy/pinest/dashboard.caddy"])
+        self.assertIn("root * /opt/pinest/base/web/dist\n", made["/etc/caddy/pinest/home.caddy"])
+        self.assertIn("frame-ancestors 'none'", made["/etc/caddy/pinest/home.caddy"])
+        self.assertIn("header_up -Cookie", made["/etc/caddy/pinest/home.caddy"])
         for content in (v for k, v in made.items() if k.endswith(".caddy")):
             self.assertEqual(content.count("{"), content.count("}"))
+
+    def test_the_pages_have_one_address(self):
+        made = files()
+        urls = {e["id"]: e.get("url") for e in self.lists(made)[0]}
+        self.assertEqual((urls["dashboard"], urls["apps"]), ("http://nest.example.com/dashboard", "http://nest.example.com/apps"))
+        for name in ("dashboard", "apps"):
+            self.assertIn("DASHBOARD_ORIGINS=http://nest.example.com\n" if name == "dashboard" else "STORE_ORIGIN=http://nest.example.com\n",
+                          made[f"/etc/pinest/generated/{name}.env"])
+            old = made[f"/etc/caddy/pinest/{name}.caddy"]
+            self.assertIn(f"redir http://nest.example.com/{name}\n", old)
+            self.assertNotRegex(old, "permanent|301|308")      # going back to an older version has to work
+
+    def test_every_page_is_known_to_caddy(self):
+        """Without the dashboard, its pages lead to the home page. The list in the page and the one here have to be the same."""
+        paths = set(re.findall(r'^export const [A-Z_]+ = "(/[a-z-]+)/?', (ROOT / "base/web/src/nav.tsx").read_text(encoding="utf-8"), re.M))
+        made = files(replace(OTHER, dashboard=False))["/etc/caddy/pinest/home.caddy"]
+        self.assertEqual({p.rstrip("*") for p in re.search(r"@pages path (.*)", made)[1].split()}, paths)
+        self.assertNotIn("9001", made)
 
     def test_dns(self):
         made = files()
@@ -133,7 +152,9 @@ class PartsTest(unittest.TestCase):
     def test_mistakes_are_refused(self):
         for old, new in (('unit = "game.service"', 'unit = "game.service; x"'), ('unit = "game.service"', 'unit = "*.service"'),
                          ("port = 25565", "port = 99999"), ("port = 25565", "prot = 25565"), ('the = "the game"', ""),
-                         ('id = "game"', 'id = "../x"'), ("port = 25565", "")):
+                         ('id = "game"', 'id = "../x"'), ("port = 25565", ""),
+                         ("[home_page]", '[web]\nport = 80\npath = "/x"\nsubdomain = "x"\n[home_page]'), ("[home_page]", '[web]\nport = 80\npath = "/x {"\n[home_page]'),
+                         ("[home_page]", '[web]\nport = 80\nsubdomain = ""\n[home_page]')):
             with self.subTest(new), self.assertRaises(PartError):
                 app(GAME.replace(old, new))
 

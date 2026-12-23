@@ -43,13 +43,11 @@ class FakePi:
         self.asked.append(request)
         return self.can_start
 
-    def ask_dashboard(self, method, path, token=None, body=None, address="", active=False):
+    def signed_in(self, cookies, active):
         if self.dashboard is None:
             raise OSError
-        self.calls.append((path, token, address, active))
-        if path == "/api/sign-in":
-            return {"right": (200, {"ok": True}, SESSION), "often": (429, {"error": "locked", "seconds": 60}, None)}.get(body["password"], (401, {"error": "wrong"}, None))
-        return 200, {"signedIn": token in self.dashboard}, None
+        self.calls.append((cookies, active))
+        return any(cookie.removeprefix("pinest_session=") in self.dashboard for cookie in cookies.split("; "))
 
 
 class ServerTest(unittest.TestCase):
@@ -57,21 +55,20 @@ class ServerTest(unittest.TestCase):
         self.pi = FakePi()
         self.store = server.Store(self.pi)
         self.store.look_now()
-        handler = type("Handler", (server.Handler,), {"store": self.store, "origin": "http://apps.nest.test"})
+        handler = type("Handler", (server.Handler,), {"store": self.store, "origin": "http://nest.test"})
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.http.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.addCleanup(self.http.server_close)
         self.addCleanup(self.http.shutdown)
 
-    def ask(self, method, path, body=None, token=SESSION, origin="http://apps.nest.test", **headers):
+    def ask(self, method, path, body=None, token=SESSION, origin="http://nest.test", **headers):
         there = HTTPConnection(*self.http.server_address, timeout=5)
         self.addCleanup(there.close)
         headers = {"Origin": origin, "Content-Type": "application/json", "X-Forwarded-For": "6.6.6.6, 10.0.0.7", **headers}
         if token:
-            headers["Cookie"] = f"apps_session={token}"
+            headers["Cookie"] = f"pinest_session={token}"
         there.request(method, path, None if body is None else json.dumps(body), headers)
         answer = there.getresponse()
-        self.cookie = answer.getheader("Set-Cookie")
         return answer.status, json.loads(answer.read())
 
     def view(self, **more):
@@ -96,7 +93,7 @@ class ServerTest(unittest.TestCase):
 
     def test_only_the_admin_changes_something(self):
         good = {"id": "todo", "address": "todo", "data": True}
-        for path in ("/api/install", "/api/move", "/api/remove", "/api/address"):
+        for path in ("/api/apps/install", "/api/apps/move", "/api/apps/remove", "/api/apps/address"):
             for more, code in (({"token": None}, 401), ({"token": "b" * 43}, 401), ({"token": "x"}, 401), ({"origin": "http://notes.nest.test"}, 403),
                                ({"origin": ""}, 403), ({"Content-Type": "text/plain"}, 400)):
                 with self.subTest(path, **more):
@@ -104,29 +101,29 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.pi.asked, [])
 
     def test_only_what_makes_sense_is_asked(self):
-        for path, body, code in (("/api/install", {"id": "../x", "address": "a1"}, 400), ("/api/install", {"id": 5, "address": "a1"}, 400),
-                                 ("/api/install", {"id": "todo"}, 404), ("/api/install", {"id": "todo", "address": "dashboard"}, 400),
-                                 ("/api/install", {"id": "todo", "address": "a.b"}, 400), ("/api/install", {"id": "todo", "address": "mine"}, 400),
-                                 ("/api/move", {"id": "notes", "address": "todo"}, 400), ("/api/remove", {"id": "notes", "data": 1}, 404),
-                                 ("/api/run", {"id": "notes", "address": "a1"}, 404), ("/api/install", [], 400)):
+        for path, body, code in (("/api/apps/install", {"id": "../x", "address": "a1"}, 400), ("/api/apps/install", {"id": 5, "address": "a1"}, 400),
+                                 ("/api/apps/install", {"id": "todo"}, 404), ("/api/apps/install", {"id": "todo", "address": "dashboard"}, 400),
+                                 ("/api/apps/install", {"id": "todo", "address": "a.b"}, 400), ("/api/apps/install", {"id": "todo", "address": "mine"}, 400),
+                                 ("/api/apps/move", {"id": "notes", "address": "todo"}, 400), ("/api/apps/remove", {"id": "notes", "data": 1}, 404),
+                                 ("/api/apps/run", {"id": "notes", "address": "a1"}, 404), ("/api/apps/install", [], 400)):
             with self.subTest(path, **{"body": body}):
                 self.assertEqual(self.ask("POST", path, body)[0], code)
         self.assertEqual(self.pi.asked, [])
-        self.assertEqual(self.ask("POST", "/api/address", {"id": "todo", "address": "mine"})[1], {"problem": "is already used by another app"})
-        self.assertEqual(self.ask("POST", "/api/address", {"id": "todo", "address": "todo"})[1], {"problem": ""})
+        self.assertEqual(self.ask("POST", "/api/apps/address", {"id": "todo", "address": "mine"})[1], {"problem": "is already used by another app"})
+        self.assertEqual(self.ask("POST", "/api/apps/address", {"id": "todo", "address": "todo"})[1], {"problem": ""})
 
     def test_asking(self):
-        self.assertEqual(self.ask("POST", "/api/install", {"id": "todo", "address": "lists", "more": "x"})[0], 202)
+        self.assertEqual(self.ask("POST", "/api/apps/install", {"id": "todo", "address": "lists", "more": "x"})[0], 202)
         request = self.pi.asked[0]
         self.assertRegex(request.pop("ask"), "^[0-9a-f]{32}$")
         self.assertEqual(request, {"do": "install", "id": "todo", "address": "lists"})
-        self.assertEqual(self.ask("POST", "/api/remove", {"id": "notes", "data": False})[0], 409)      # one at a time
+        self.assertEqual(self.ask("POST", "/api/apps/remove", {"id": "notes", "data": False})[0], 409)      # one at a time
         work = self.view()["work"]
         self.assertEqual((work["state"], work["name"]), ("running", "Todo"))
         self.assertEqual(self.view(token=None)["work"], {"state": "running"})
 
     def test_how_it_goes(self):
-        self.ask("POST", "/api/remove", {"id": "notes", "data": False})
+        self.ask("POST", "/api/apps/remove", {"id": "notes", "data": False})
         ask = self.pi.asked[0]["ask"]
         about = {"ask": ask, "do": "remove", "id": "notes", "name": "Notes", "at": server.time.time()}
         self.pi.record, self.pi.busy = {**about, "state": "running", "step": "Pi-hole", "percent": 30}, True
@@ -141,11 +138,11 @@ class ServerTest(unittest.TestCase):
 
     def test_when_it_never_starts(self):
         self.pi.can_start = False
-        self.assertEqual(self.ask("POST", "/api/remove", {"id": "notes", "data": False})[0], 503)
+        self.assertEqual(self.ask("POST", "/api/apps/remove", {"id": "notes", "data": False})[0], 503)
         self.assertEqual(self.view()["work"], {"state": "idle"})
         self.pi.can_start = True
         self.pi.record = {"ask": "an earlier one", "state": "done", "do": "install", "at": server.time.time()}
-        self.ask("POST", "/api/remove", {"id": "notes", "data": False})
+        self.ask("POST", "/api/apps/remove", {"id": "notes", "data": False})
         self.store.asked_at -= server.START_TIME + 1
         self.pi.is_starting = True
         self.assertEqual(self.view()["work"]["state"], "running")
@@ -153,28 +150,24 @@ class ServerTest(unittest.TestCase):
         for _ in range(2):
             self.assertEqual((self.view()["work"]["state"], self.view()["work"]["do"]), ("failed", "remove"))
 
-    def test_signing_in(self):
-        for password, code in (("wrong", 401), ("often", 429), (5, 400)):
-            self.assertEqual(self.ask("POST", "/api/sign-in", {"password": password}, token=None)[0], code)
-            self.assertIsNone(self.cookie)
-        self.assertEqual(self.pi.calls[0], ("/api/sign-in", None, "10.0.0.7", False))      # so the dashboard counts for the right device
-        self.assertEqual(self.ask("POST", "/api/sign-in", {"password": "right"}, token=None)[0], 200)
-        self.assertEqual(self.cookie, f"apps_session={SESSION}; Path=/; HttpOnly; SameSite=Strict")
+    def test_the_dashboard_says_who_is_signed_in(self):
         self.view(**{"X-User-Active": "1"})
-        self.assertTrue(self.pi.calls[-1][3])
+        self.assertEqual(self.pi.calls[-1], (f"pinest_session={SESSION}", True))
         self.view()
-        self.assertFalse(self.pi.calls[-1][3])
-        self.ask("POST", "/api/sign-out", {})
-        self.assertIn(("/api/sign-out", SESSION), [call[:2] for call in self.pi.calls])
+        self.assertFalse(self.pi.calls[-1][1])
+        # An app can put cookies of its own next to the real one.
+        self.assertTrue(self.view(token=f"{'b' * 43}; other=x\"y; pinest_session={SESSION}; pinest_session=")["signedIn"])
+        self.assertEqual(self.pi.calls[-1][0], f"pinest_session={'b' * 43}; pinest_session={SESSION}")
+        for path in ("/api/sign-in", "/api/apps/sign-in"):
+            self.assertIn(self.ask("POST", path, {"password": "right"})[0], (400, 404))      # that's only at the dashboard's program
 
     def test_while_the_dashboard_is_away(self):
         self.assertTrue(self.view()["signedIn"])
         self.pi.dashboard = None
         self.assertTrue(self.view()["signedIn"])      # an installation can restart it
-        self.assertEqual(self.ask("POST", "/api/sign-in", {"password": "right"}, token=None), (503, {"error": "dashboard"}))
         self.store.seen = {}
         self.assertFalse(self.view()["signedIn"])
-        self.assertEqual(self.ask("POST", "/api/remove", {"id": "notes", "data": False})[0], 503)
+        self.assertEqual(self.ask("POST", "/api/apps/remove", {"id": "notes", "data": False})[0], 503)
         self.assertEqual(self.pi.asked, [])
 
 

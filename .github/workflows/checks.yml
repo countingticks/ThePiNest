@@ -53,11 +53,7 @@ jobs:
         with:
           node-version: 24
       - name: Build the pages
-        run: |
-          for page in home dashboard apps; do
-            (npm --prefix base/$page/web ci && npm --prefix base/$page/web run build) & builds="${builds:-} $!"
-          done
-          for build in $builds; do wait "$build"; done
+        run: npm --prefix base/web ci && npm --prefix base/web run build
       - run: tools/package.sh
       - name: Build and pack the apps, and the two that "pinest new" makes
         run: |

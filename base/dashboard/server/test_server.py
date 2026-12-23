@@ -23,7 +23,7 @@ import watchdog
 from history import History
 from pihole import Pihole, PiholeError
 
-ORIGIN = "http://dashboard.home.internal"
+ORIGIN = "http://home.internal"
 
 
 class ApiCase(unittest.TestCase):
@@ -72,6 +72,18 @@ class ApiCase(unittest.TestCase):
 
 
 class Api(ApiCase):
+    def test_cookies_of_apps_do_not_sign_anyone_out(self):
+        """They can set one with the same name for every address at home. The browser then sends both."""
+        self.sign_in()
+        mine, fake = self.cookie, "pinest_session=" + "x" * 43
+        for cookie, answer in ((f"{fake}; {mine}", True), (f"{mine}; {fake}", True), (f'odd="; a b=\x01; {fake}; {mine}; other', True), (fake, False),
+                               (f"not_{mine}", False), (f"a={mine}", False), ("; ".join([fake] * 500), False)):
+            self.cookie = cookie
+            self.assertIs(self.call("GET", "/api/session")[1]["signedIn"], answer, cookie[:80])
+        self.cookie = f"{fake}; {mine}"
+        self.assertEqual(self.call("POST", "/api/sign-out")[0], 200)
+        self.assertFalse(self.call("GET", "/api/session")[1]["signedIn"])
+
     def test_signed_out_sees_no_private_things(self):
         code, body = self.call("GET", "/api/status")
         self.assertEqual(code, 200)
@@ -129,7 +141,7 @@ class Api(ApiCase):
 
     def test_other_origins_are_refused(self):
         self.sign_in()
-        for origin in (None, "null", "http://pihole.home.internal", "http://dashboard.home.internal.evil.example"):
+        for origin in (None, "null", "http://pihole.home.internal", "http://dashboard.home.internal", "http://home.internal.evil.example"):
             self.assertEqual(self.call("POST", "/api/restart-pi", Origin=origin)[0], 403, origin)
             self.assertEqual(self.call("POST", "/api/update", Origin=origin)[0], 403, origin)
         self.assertEqual(self.call("POST", "/api/restart-pi", Content_Type="text/plain")[0], 400)

@@ -10,6 +10,15 @@ ok() { if "${@:2}" >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; 
 is() { [ "$1" = "$2" ]; }
 answer() { dig +short +time=3 +tries=2 "@$ip" "$1"; }
 page() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:80:127.0.0.1" "http://$1$2")" = 200 ]; }
+# Until 0.2.0 they had addresses of their own.
+dashboard_answers() { if [ -d /opt/pinest/base/web ]; then page "$domain" /api/dashboard/status; else page "dashboard.$domain" /api/status; fi; }
+apps_answer() { page "$domain" /api/apps && page "$domain" /apps/notes; }
+leads_to() { [ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 --resolve "$1:80:127.0.0.1" "http://$1$2")" = "302 http://$domain$3" ]; }
+old_addresses() {
+  ok "$1: the old addresses lead to the new ones" eval 'leads_to "dashboard.$domain" / /dashboard && leads_to "dashboard.$domain" /admin/login /sign-in &&
+    leads_to "dashboard.$domain" /admin/update /update && leads_to "dashboard.$domain" /admin/logs/pihole /dashboard/logs/pihole && leads_to "apps.$domain" / /apps'
+  ok "$1: an open page of 0.2.0 still gets its answer" page "dashboard.$domain" /api/status
+}
 version() { is "$(pinest --version)" "pinest $1"; }
 nothing_to_do() { pinest apply --check --any-machine | grep -q "Nothing to change"; }
 updating() { python3 -c 'import json; print(json.load(open("/var/lib/pinest/added.json")).get("updating"))'; }
@@ -29,8 +38,9 @@ works() {
   ok "$1: home page"                page "$domain" /
   ok "$1: its licenses"             page "$domain" /licenses.md
   ok "$1: home page list"           page "$domain" /api/services
-  ok "$1: dashboard"                page "dashboard.$domain" /api/status
-  [ ! -d /opt/pinest/base/apps ] || ok "$1: apps page"  page "apps.$domain" /api/apps
+  ok "$1: dashboard"                dashboard_answers
+  [ ! -d /opt/pinest/base/apps ] || ok "$1: apps page"  apps_answer
+  [ ! -d /opt/pinest/base/web ] || old_addresses "$1"
   ok "$1: Pi-hole page"             page "pihole.$domain" /admin/login
   ok "$1: nothing left to do"       nothing_to_do
 }
@@ -121,7 +131,7 @@ mkdir -p /etc/systemd/system/pinest-update.service.d
 printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/pinest update --any-machine\n' > /etc/systemd/system/pinest-update.service.d/test.conf
 systemctl daemon-reload
 printf 'only for this test' | DASHBOARD_CONFIG=/etc/pinest/dashboard DASHBOARD_GROUP=pinest python3 /opt/pinest/base/dashboard/server/passwords.py admin
-api() { curl -s --max-time 20 -b jar -c jar --resolve "dashboard.$domain:80:127.0.0.1" -H "Origin: http://dashboard.$domain" -H 'Content-Type: application/json' "http://dashboard.$domain/api/$1" "${@:2}"; }
+api() { curl -s --max-time 20 -b jar -c jar --resolve "$domain:80:127.0.0.1" -H "Origin: http://$domain" -H 'Content-Type: application/json' "http://$domain/api/dashboard/$1" "${@:2}"; }
 now() { api status | python3 -c 'import json,sys; print(json.load(sys.stdin)["update"].get(sys.argv[1]))' "$1" 2>/dev/null || true; }
 until_now() { for _ in {1..400}; do [ "$(now "$1")" = "$2" ] && return; sleep 0.3; done; return 1; }
 ask_again() {      # the dashboard asks only once a day

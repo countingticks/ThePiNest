@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """The apps page's API with made-up data, for working on the page on any computer. Not installed on the Pi.
 
-    python sample.py            then npm run dev in ../web, at http://localhost:5174
+    python sample.py            then npm run dev in ../../web, at http://localhost:5174/apps
 
-The password is "sample-password". Installing "Never starts" fails, and everything else works. With "empty" after it there are no apps at
+Signing in needs the dashboard's sample.py too. Installing "Never starts" fails, and everything else works. With "empty" after it there are no apps at
 all, and with "offline" GitHub doesn't answer.
 """
 
-import secrets
 import sys
 import threading
 import time
@@ -31,7 +30,7 @@ LIST = [app("notes", "Notes", "A notepad that everyone at home shares.", "1.1.0"
 
 class SamplePi:
     def __init__(self, scenario):
-        self.scenario, self.record, self.tokens = scenario, {}, set()
+        self.scenario, self.record = scenario, {}
         self.have = {} if scenario == "empty" else {
             "notes": (LIST[0] | {"version": "1.0.0"}, apps.REPOSITORY, "notes"), "plants": (app("plants", "Plants", "When to water which one."), apps.OWN, "garden")}
 
@@ -81,17 +80,8 @@ class SamplePi:
             self.have[name] = (entry, apps.REPOSITORY, request["address"])
         self.record |= {"state": "done", "percent": 100}
 
-    def ask_dashboard(self, method, path, token=None, body=None, address="", active=False):
-        if path == "/api/sign-in":
-            if body["password"] != "sample-password":
-                return 401, {"error": "wrong"}, None
-            token = secrets.token_urlsafe(32)
-            self.tokens.add(token)
-            return 200, {"ok": True}, token
-        if path == "/api/sign-out":
-            self.tokens.discard(token)
-            return 200, {"ok": True}, None
-        return 200, {"signedIn": token in self.tokens}, None
+    def signed_in(self, cookies, active):
+        return server.Pi().signed_in(cookies, active)
 
 
 def _as_app(about):

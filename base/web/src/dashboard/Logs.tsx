@@ -1,0 +1,52 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, get } from "@/api";
+import { Page, ErrorLine } from "@/components/Page";
+import { Button } from "@/components/ui/button";
+import type { Service } from "@/dashboard/types";
+
+export function Logs({ service, onSignedOut }: { service: Service; onSignedOut: () => void }) {
+  const [lines, setLines] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLPreElement>(null);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      setLines((await get<{ lines: string[] }>(`/api/dashboard/logs?service=${service.id}`, 20_000)).lines);
+      setFailed(false);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 401) return onSignedOut();
+      setFailed(true);
+    }
+    setBusy(false);
+  }, [service.id, onSignedOut]);
+
+  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [lines]);
+
+  return (
+    <Page
+      title={`${service.name} logs`}
+      wide
+      actions={
+        <Button variant="outline" disabled={busy} onClick={load}>
+          Refresh
+        </Button>
+      }
+    >
+      <p className="mt-0.5 text-sm text-muted-foreground">Last 100 lines, newest at the bottom</p>
+      {failed && <ErrorLine>Can’t read the logs right now.</ErrorLine>}
+      <pre
+        ref={box}
+        tabIndex={0}
+        aria-label={`${service.name} logs`}
+        className="mt-4 max-h-[max(320px,calc(100vh-340px))] overflow-auto rounded-lg bg-logs p-4 font-mono text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap [color-scheme:light]"
+      >
+        {lines ? lines.join("\n") || "No log lines." : failed ? "" : "Loading…"}
+      </pre>
+    </Page>
+  );
+}

@@ -106,7 +106,7 @@ class Doctor:
                   and self.http(f"http://127.0.0.1{self.path(part)}", self.i.host(part)) != 200]
         for part in silent:
             unit = part["unit"].removesuffix(".service")
-            self.add(PROBLEM, f"http://{self.i.host(part)} doesn't answer", f"Run: sudo systemctl restart {unit} caddy")
+            self.add(PROBLEM, f"{self.i.address(part)} doesn't answer", f"Run: sudo systemctl restart {unit} caddy")
         if not silent:
             self.add(OK, "The pages answer")
         for note in self.i.app_notes:
@@ -119,7 +119,7 @@ class Doctor:
 
     @staticmethod
     def path(part):
-        return {"pihole": "/admin/login", "home": "/api/services", "dashboard": "/api/status", "apps": "/api/apps"}[part["id"]]
+        return {"pihole": "/admin/login", "home": "/api/services", "dashboard": "/api/dashboard/status", "apps": "/api/apps"}[part["id"]]
 
     def router(self):
         s = self.s

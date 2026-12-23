@@ -57,10 +57,11 @@ echo "=== Install ($part)"
 (cd "$(dirname "$archive")" && sha256sum -c "$(basename "$archive").sha256")
 tar -xzf "$archive"
 this="$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' thepinest/pinest/__init__.py)"
-case "$part" in first) published=0.1.0 ;; second) published=0.2.0 ;; *) published= ;; esac
+case "$part" in first) published=0.1.0 ;; second) published=0.2.0 ;; third) published=0.3.0 ;; *) published= ;; esac
 if [ -n "$published" ]; then
   rm -r thepinest
-  curl -fsSL "https://github.com/countingticks/ThePiNest/releases/download/v$published/thepinest.tar.gz" | tar -xz
+  curl -fsSL --retry 5 --retry-all-errors -o published.tar.gz "https://github.com/countingticks/ThePiNest/releases/download/v$published/thepinest.tar.gz"
+  tar -xzf published.tar.gz
 fi
 real="$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' thepinest/pinest/__init__.py)"
 ./thepinest/install.sh < /dev/null
@@ -154,6 +155,26 @@ ok "it's finished" is "$(updating)" False
 works updated
 ok "the password stayed" bash -c "$(declare -f at_new); domain=$domain; at_new dashboard/sign-in -c new.jar -d '$password' | grep -q true"
 ok "and it counts for the apps page too" bash -c "$(declare -f at_new); domain=$domain; at_new apps -b new.jar | grep -q '\"signedIn\": true'"
+
+elif [ "$part" = third ]; then      # browsers may still show its pages after the update
+printf 'only for this test' | DASHBOARD_CONFIG=/etc/pinest/dashboard DASHBOARD_GROUP=pinest python3 /opt/pinest/base/dashboard/server/passwords.py admin
+at() { curl -s --max-time 20 -b jar -c jar --resolve "$domain:80:127.0.0.1" -H "Origin: http://$domain" -H 'Content-Type: application/json' "http://$domain$1" "${@:2}"; }
+signed_in() { at /api/dashboard/status | grep -q '"signedIn": true' && at /api/apps | grep -q '"signedIn": true'; }
+program="$(at / | grep -o '/assets/index-[^"]*\.js')"
+ok "its page has a program" test -n "$program"
+at /api/dashboard/sign-in -d '{"password": "only for this test"}' > /dev/null
+ok "signed in to $real" signed_in
+make_release 99.0.0 "" broken
+ok "one that doesn't work goes back to $real" bash -c "! pinest update --any-machine > out.txt && grep -q \"99.0.0 didn't work here, so $real is back and works as before\" out.txt"
+gone_back "$real"
+ok "still signed in there" signed_in
+make_release "$this"
+ok "$real becomes $this" bash -c "pinest update --any-machine | grep -q '^Updated. This is $this'"
+ok "it's the new version" version "$this"
+ok "it's finished" is "$(updating)" False
+works updated
+ok "still signed in" signed_in
+ok "a page of $real that's still kept loads itself again" bash -c "$(declare -f at); domain=$domain; at $program | grep -q location.reload"
 
 elif [ "$part" = button ]; then
 # systemd itself can't say --any-machine.

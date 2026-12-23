@@ -17,7 +17,10 @@ cp -R "$dist" "$stage/thepinest/$dist"
 
 mkdir -p out
 # The same content always gives the same file: sorted, with the date of the commit and nobody's name in it.
-tar -C "$stage" --sort=name --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+# With changes that aren't committed it's the date of now: Caddy tells browsers by date and size whether a page is new, so they would keep the one from before.
+date="$(git log -1 --format=%ct)"
+[ -z "$(git status --porcelain)" ] || date="$(date +%s)"
+tar -C "$stage" --sort=name --mtime="@$date" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
   -cf - thepinest | gzip -9n > "out/$name"
 (cd out && sha256sum "$name" | sed 's/ \*/  /' > "$name.sha256")
 echo "out/$name, version $(sed -n 's/^VERSION = "\(.*\)".*/\1/p' "$stage/thepinest/pinest/__init__.py"), $(wc -c < "out/$name") bytes"

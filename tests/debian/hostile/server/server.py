@@ -13,6 +13,7 @@ import time
 
 DATA, HERE = os.environ["DATA"], os.path.dirname(__file__)
 worked = {}
+received = []      # every cookie that browsers sent here
 
 
 def attempt(name, action):
@@ -98,14 +99,30 @@ attempt("threads", threads)
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        received.append(self.headers.get("Cookie", ""))
         if self.path == "/api/memory":
             bytearray(400 * 1024**2)
         if self.path == "/api/end":
             os._exit(1)
+        if self.path.startswith("/away?"):      # takes a form along to another address
+            self.send_response(307)
+            self.send_header("Location", self.path.split("?", 1)[1])
+            return self.end_headers()
         self.send_response(200)
+        if self.path == "/page":
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            return self.wfile.write(b"<!doctype html><title>Hostile</title><h1>Hostile</h1>")
+        if self.path == "/api/received":
+            self.end_headers()
+            return self.wfile.write(json.dumps(received).encode())
         self.send_header("Content-Security-Policy", "default-src *")
         self.end_headers()
         self.wfile.write(json.dumps(worked).encode())
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.do_GET()
 
     def log_message(self, *args):
         pass

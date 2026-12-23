@@ -115,6 +115,7 @@ When a release doesn't work somewhere, the version before it comes back and appl
   `tests/debian/page.sh` tries to get further as the page's user.
 - Signing in counts for `http://home.internal` and nothing else. The cookie never gets a `Domain`: the browser would then send it to every app. Every request that changes
   something has to come from that address (`Origin`), because apps count as the same site.
+  Apps can set cookies for every address at home, so Caddy passes on only the ones with the right name, and the programs try each of those. `tests/debian/apps.sh` goes after all of it.
 - The old addresses `dashboard.` and `apps.` only lead to the new ones, with temporary redirects. A page of 0.2.0 that's still open needs `/api/status` there.
 - An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
   Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.

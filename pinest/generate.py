@@ -138,17 +138,23 @@ PAGES = """\
 		}
 	}
 """
-ADMIN_PAGES = """\
-	handle /api/dashboard/* {
+# Apps can set cookies for every address at home. Only the ones that could be the sign-in go on to the two programs, because with many
+# large ones they would refuse every request until someone deletes the cookies in that browser.
+ONLY_OURS = """\
+ {
+			header_up Cookie `(?:^|;)\\s*(?:(pinest_session=[\\w-]+)|[^;]*)` "$1;"
+		}"""
+ADMIN_PAGES = f"""\
+	handle /api/dashboard/* {{
 		uri replace /api/dashboard/ /api/ 1
-		reverse_proxy localhost:9001
-	}
-	handle /api/apps {
-		reverse_proxy localhost:9002
-	}
-	handle /api/apps/* {
-		reverse_proxy localhost:9002
-	}
+		reverse_proxy localhost:9001{ONLY_OURS}
+	}}
+	handle /api/apps {{
+		reverse_proxy localhost:9002{ONLY_OURS}
+	}}
+	handle /api/apps/* {{
+		reverse_proxy localhost:9002{ONLY_OURS}
+	}}
 """
 
 

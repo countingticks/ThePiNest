@@ -58,6 +58,15 @@ class GenerateTest(unittest.TestCase):
         for content in (v for k, v in made.items() if k.endswith(".caddy")):
             self.assertEqual(content.count("{"), content.count("}"))
 
+    def test_only_the_sign_in_goes_on(self):
+        site = files()["/etc/caddy/pinest/home.caddy"]
+        rules = re.findall(r'header_up Cookie `(.+)` "(.+)"', site)
+        self.assertEqual((len(rules), len(set(rules))), (site.count("localhost:9001") + site.count("localhost:9002"), 1))
+        find, put = rules[0][0], rules[0][1].replace("$1", r"\1")
+        left = lambda cookies: [c for c in re.sub(find, put, cookies).split(";") if c]
+        self.assertEqual(left("a=1; pinest_session=one; big=zz; pinest_session=two;b"), ["pinest_session=one", "pinest_session=two"])
+        self.assertEqual(left("my_pinest_session=x; a=pinest_session=x"), [])
+
     def test_the_pages_have_one_address(self):
         made = files()
         urls = {e["id"]: e.get("url") for e in self.lists(made)[0]}

@@ -66,6 +66,57 @@ ok "another app's user doesn't" bash -c "! runuser -u pinest-app-notes -- curl -
 ok "its port isn't open here" bash -c "! curl -s --max-time 3 http://127.0.0.1:8080/ && ! curl -s --max-time 3 http://$ip:8080/"
 ok "its page may only use its own address" bash -c "curl -si --resolve hostile.$domain:80:127.0.0.1 http://hostile.$domain/ | grep -i '^content-security-policy' > csp.txt; [ \$(wc -l < csp.txt) = 1 ] && grep -q \"default-src 'self'\" csp.txt"
 ok "nobody else reads its data" is "$(stat -c '%a %U' /var/lib/pinest-apps/hostile)" "700 pinest-app-hostile"
+
+# It goes after the sign-in. What a browser itself refuses is assumed to have failed here, so this is what the Pi still refuses then.
+printf 'only for this test' | DASHBOARD_CONFIG=/etc/pinest/dashboard DASHBOARD_GROUP=pinest python3 /opt/pinest/base/dashboard/server/passwords.py admin
+ask() { curl -s --max-time 10 --resolve "$domain:80:127.0.0.1" -H 'Content-Type: application/json' "http://$domain/api/$1" "${@:2}"; }
+code() { ask "$@" -o /dev/null -w '%{http_code}'; }
+ok "signing in" is "$(code dashboard/sign-in -c jar -H "Origin: http://$domain" -d '{"password": "only for this test"}')" 200
+real="$(awk '$6 == "pinest_session" {print $6 "=" $7}' jar)"
+signed_in() { ask dashboard/session "$@" | grep -q true && ask apps "$@" | grep -q '"signedIn": true'; }
+ok "it counts for the dashboard and the apps page" signed_in -b "$real"
+curl -s -b jar --resolve "hostile.$domain:80:127.0.0.1" "http://hostile.$domain/" > /dev/null
+ok "the app never gets it" bash -c "curl -s --resolve hostile.$domain:80:127.0.0.1 http://hostile.$domain/api/received > received.json; grep -q '\[' received.json && ! grep -q pinest_session received.json"
+for from in "http://hostile.$domain" null "http://$domain.hostile.$domain" "http://$domain:8080" "https://$domain" ""; do
+  for what in dashboard/sign-in dashboard/sign-out dashboard/password dashboard/restart dashboard/restart-pi dashboard/update dashboard/blocking apps/install apps/move apps/remove; do
+    got="$(code $what -b "$real" -H "Origin:${from:+ $from}" -d '{"id": "hostile", "data": true, "password": "only for this test"}')"
+    is "$got" 403 || { echo "FAIL  $what from '$from' is refused ($got)"; failed=1; }
+  done
+done
+ok "nothing it asks for in your name is done" signed_in -b "$real"
+python3 - "$real" <<'PY'
+import sys
+real, fake = sys.argv[1], "pinest_session=" + "x" * 43
+open("fakes", "w").write("Cookie: " + "; ".join([fake] * 12 + ["=" + fake, "pinest_session=", 'pinest_session="', "a=b=c", real]))
+PY
+ok "still signed in next to cookies with the same name" signed_in -H @fakes
+# About the most a browser keeps. curl can't send that much.
+ok "and next to very large ones" python3 - "$domain" "$real" <<'PY'
+import http.client, sys
+for path in ("dashboard/session", "apps"):
+    pi = http.client.HTTPConnection("127.0.0.1", 80, timeout=10)
+    pi.request("GET", f"/api/{path}", headers={"Host": sys.argv[1], "Cookie": "; ".join([f"big{n}=" + "z" * 4000 for n in range(170)] + [sys.argv[2]])})
+    answer = pi.getresponse()
+    assert answer.status == 200 and b'"signedIn": true' in answer.read()
+PY
+ok "but none of them is a sign-in" bash -c "! grep -o '^Cookie.*xxx' fakes | curl -s --resolve $domain:80:127.0.0.1 -H @- http://$domain/api/dashboard/session | grep -q true"
+for page in / /apps /dashboard /sign-in; do
+  ok "no other page can show $page in its own" bash -c "curl -si --resolve $domain:80:127.0.0.1 http://$domain$page | grep -qi \"^content-security-policy: .*frame-ancestors 'none'\""
+done
+systemctl stop pinest-home      # something else in its place, which says what it gets
+python3 - <<'PY' & listens=$!
+import http.server
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(f"cookie {self.headers.get('Cookie')}".encode())
+http.server.HTTPServer(("127.0.0.1", 9000), Handler).serve_forever()
+PY
+for _ in {1..20}; do ask services -b "$real" > home.txt; grep -q ^cookie home.txt && break; sleep 0.3; done
+ok "the home page's program doesn't get it either" is "$(cat home.txt)" "cookie None"
+kill $listens; systemctl start pinest-home
+ok "signing out" is "$(code dashboard/sign-out -b "$real" -H "Origin: http://$domain" -d '{}')" 200
+ok "ends it everywhere" bash -c "! curl -s --resolve $domain:80:127.0.0.1 -b '$real' http://$domain/api/apps | grep -q '\"signedIn\": true'"
+
 at hostile /api/memory > /dev/null || true
 ok "too much memory ends it" bash -c "for _ in {1..20}; do journalctl -u pinest-app-hostile | grep -q oom-kill && exit; sleep 0.25; done; exit 1"
 ok "and it comes back" until_at hostile / "the internet"

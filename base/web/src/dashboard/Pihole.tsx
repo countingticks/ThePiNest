@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { ApiError, post } from "@/api";
+import { Fade } from "@/components/Moves";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { countdown, number } from "@/dashboard/format";
@@ -34,7 +35,7 @@ function Table({ title, label, rows }: { title: string; label: string; rows: Cou
         <table aria-label={label} className="w-full table-fixed text-[15px] leading-[22px]">
           <tbody>
             {rows.map((row) => (
-              <tr key={row.name}>
+              <tr key={row.name} data-row>
                 <th scope="row" className="w-[76%] py-[7px] pr-3 text-left font-normal wrap-anywhere">
                   {row.name}
                 </th>
@@ -93,25 +94,27 @@ export function Pihole({ status, offline, refresh }: { status: Status; offline: 
   return (
     <section aria-label="Pi-hole" className="min-w-0">
       <Topic title="Pi-hole" drawing="shield">
-        {admin && !paused && (
-          <Menu>
-            <MenuTrigger disabled={busy} className={buttonVariants({ variant: "outline" })}>
-              Pause blocking
-            </MenuTrigger>
-            <MenuContent>
-              {PAUSES.map(([minutes, text]) => (
-                <MenuItem key={minutes} onClick={() => pause(minutes)}>
-                  {text}
-                </MenuItem>
-              ))}
-            </MenuContent>
-          </Menu>
-        )}
-        {admin && paused && (
-          <Button variant="outline" disabled={busy} onClick={() => pause(0)}>
-            Resume now
-          </Button>
-        )}
+        <Fade as="div" value={admin && paused}>
+          {admin && !paused && (
+            <Menu>
+              <MenuTrigger disabled={busy} className={buttonVariants({ variant: "soft" })}>
+                Pause blocking
+              </MenuTrigger>
+              <MenuContent>
+                {PAUSES.map(([minutes, text]) => (
+                  <MenuItem key={minutes} onClick={() => pause(minutes)}>
+                    {text}
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+          )}
+          {admin && paused && (
+            <Button variant="soft" disabled={busy} onClick={() => pause(0)}>
+              Resume now
+            </Button>
+          )}
+        </Fade>
       </Topic>
       <div className="mt-2 space-y-1 text-base leading-[25px]">
         <p className="text-muted-foreground">
@@ -125,16 +128,16 @@ export function Pihole({ status, offline, refresh }: { status: Status; offline: 
           )}
         </p>
         {ok && paused && (
-          <p>Blocking is paused{left !== null && <span className="tabular-nums"> for {countdown(left)}</span>}</p>
+          <p data-row>Blocking is paused{left !== null && <span className="tabular-nums"> for {countdown(left)}</span>}</p>
         )}
         {failed && (
-          <p role="alert" className="text-over">
+          <p data-row role="alert" className="text-over">
             Pi-hole didn’t answer. Try again.
           </p>
         )}
       </div>
       {ok && p.domains && p.devices && (
-        <div className="mt-6.5 grid grid-cols-2 gap-x-10 gap-y-6.5 phone:grid-cols-1">
+        <div data-row className="mt-6.5 grid grid-cols-2 gap-x-10 gap-y-6.5 phone:grid-cols-1">
           <Table title="Most blocked" label="Most blocked today" rows={p.domains} />
           <Table title="Busiest devices" label="Busiest devices today, by requests" rows={p.devices} />
         </div>

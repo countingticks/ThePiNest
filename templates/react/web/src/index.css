@@ -6,6 +6,7 @@
   --color-quiet: #5e5d59;
   --color-line: rgb(20 20 19 / 0.2);
   --color-field: #ffffff;
+  --color-soft: #f0ede5;
 }
 
 :root {
@@ -20,6 +21,7 @@
   --color-quiet: #b0aea5;
   --color-line: rgb(250 249 245 / 0.2);
   --color-field: #262624;
+  --color-soft: #282724;
 }
 
 body {

@@ -1,6 +1,6 @@
 /* Light, or dark when someone chose that with the button at the top. */
-:root { color-scheme: light; --page: #faf9f5; --text: #141413; --quiet: #5e5d59; --line: rgb(20 20 19 / 0.2); --field: #ffffff; --accent: #a8482a; }
-:root[data-pinest-theme="dark"] { color-scheme: dark; --page: #141413; --text: #faf9f5; --quiet: #b0aea5; --line: rgb(250 249 245 / 0.2); --field: #262624; --accent: #d97757; }
+:root { color-scheme: light; --page: #faf9f5; --text: #141413; --quiet: #5e5d59; --line: rgb(20 20 19 / 0.2); --field: #ffffff; --soft: #f0ede5; --edge: rgb(20 12 8 / 0.24); --door: #eba487; --door-edge: rgb(122 48 24 / 0.6); }
+:root[data-pinest-theme="dark"] { color-scheme: dark; --page: #141413; --text: #faf9f5; --quiet: #b0aea5; --line: rgb(250 249 245 / 0.2); --field: #262624; --soft: #282724; --edge: rgb(0 0 0 / 0.55); --door: #dc9074; --door-edge: rgb(94 36 18 / 0.95); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
 main { max-width: 680px; margin: 0 auto; padding: 48px 16px 80px; }
@@ -9,10 +9,16 @@ header p, time, #message { color: var(--quiet); }
 header p { margin: 12px 0 32px; }
 label { display: block; margin-bottom: 8px; font-weight: 500; }
 textarea { display: block; width: 100%; padding: 12px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
-button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; font: 500 14px system-ui, sans-serif; cursor: pointer; }
-form > button, button.main { margin-top: 12px; border-color: var(--text); background: var(--text); color: var(--page); }
-button:disabled { opacity: 0.5; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: var(--soft); box-shadow: 0 1.5px 1.5px var(--edge); color: inherit; font: 500 15px system-ui, sans-serif; cursor: pointer; transition: box-shadow 200ms ease-out, transform 200ms ease-out; }
+button:not(:disabled):active { transform: translateY(1px); }
+form > button, button.main { margin-top: 12px; background: var(--door); --edge: var(--door-edge); color: #141413; }
+button:disabled { opacity: 0.5; box-shadow: none; cursor: default; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+:focus-visible { outline: none; }
+textarea:focus { border-color: var(--text); }
+button:focus-visible { filter: brightness(0.86); }
+:root[data-pinest-theme="dark"] button:focus-visible { filter: brightness(1.3); }
+@media (forced-colors: active) { :focus-visible { outline: 2px solid; } }
 #message { min-height: 24px; margin: 16px 0; }
 #notes { margin: 0; padding: 0; list-style: none; }
 #notes li { padding: 20px 0; border-top: 1px solid var(--line); }

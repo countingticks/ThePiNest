@@ -1,4 +1,6 @@
 // The bar over every app that leads back to ThePiNest. pinest fills in `pages`, and Caddy serves it at the app's own address.
+// It looks like the menu on those pages, see PageMenu in src/components/Landscape.tsx, so going to an app and back is hardly noticed. Change them together.
+// Who's signed in isn't shown here: an app must not know.
 // It isn't inside the app's <body>, and has a shadow around it, so an app's own layout and colours don't change it or the other way around.
 (() => {
   const pages = [];
@@ -16,27 +18,39 @@
   const style = document.createElement("style");
   style.textContent = `
     :host { all: initial !important; display: block !important; background: #ebc9b8 !important; color-scheme: light !important; }
-    nav { display: flex; align-items: center; box-sizing: border-box; height: 52px; width: min(1040px, calc(100% - 48px)); margin: 0 auto; }
+    nav { display: flex; align-items: center; box-sizing: border-box; height: 76px; width: min(1040px, calc(100% - 48px)); margin: 0 auto; }
     a, button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; color: #141413;
       font: 400 15px/1 "ThePiNest", system-ui, sans-serif; text-decoration: none; }
     button { margin: 0 -12px 0 auto; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
     svg { display: block; }
-    a:first-child { margin-left: -12px; }
-    a + a { margin-left: 4px; }
+    div { display: flex; gap: 4px; margin-left: -12px; }
+    a { position: relative; flex-direction: column; justify-content: center; line-height: 1.5; color: #4a4843; }
+    a::after { content: attr(data-name) / ""; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+    a[aria-current] { color: #141413; font-weight: 600; }
+    a[aria-current]::before { content: ""; position: absolute; bottom: 5px; left: 12px; right: 12px; height: 2px; border-radius: 1px; background: currentColor; }
     a:hover, button:hover { opacity: 0.8; }
-    a:focus-visible, button:focus-visible { outline: 3px solid #a8482a; outline-offset: -3px; }
+    a:focus-visible, button:focus-visible { outline: none; background: color-mix(in oklab, currentColor 16%, transparent); }
+    @media (forced-colors: active) { a:focus-visible, button:focus-visible { outline: 2px solid; } }
     @media (max-width: 760px) { nav { width: calc(100% - 40px); } }
+    @media (max-width: 385px) { a { padding: 0 7px; } div { margin-left: -7px; } a[aria-current]::before { left: 7px; right: 7px; } }
+    @media (max-width: 340px) { a { padding: 0 4px; } div { gap: 0; margin-left: -4px; } a[aria-current]::before { left: 4px; right: 4px; } }
     :host([dark]) { background: #2b2925 !important; color-scheme: dark !important; }
-    :host([dark]) :is(a, button) { color: #faf9f5; outline-color: #d97757; }
+    :host([dark]) :is(a, button) { color: #faf9f5; }
+    :host([dark]) a:not([aria-current]) { color: #c4c1b7; }
     @media print { :host { display: none !important; } }`;
   const nav = document.createElement("nav");
   nav.setAttribute("aria-label", "ThePiNest");
+  const names = document.createElement("div");
   for (const [name, href] of pages) {
     const link = document.createElement("a");
     link.textContent = name;
     link.href = href;
-    nav.append(link);
+    link.dataset.name = name;
+    // Every app belongs to the apps page.
+    if (name === "Apps") link.setAttribute("aria-current", "true");
+    names.append(link);
   }
+  nav.append(names);
 
   const button = document.createElement("button");
   button.type = "button";
@@ -62,7 +76,7 @@
   document.addEventListener("visibilitychange", () => show(saved()));
 
   inside.append(style, nav);
-  root.style.setProperty("--pinest-bar", "52px");
+  root.style.setProperty("--pinest-bar", "76px");
   document.fonts.add(new FontFace("ThePiNest", "url(/.pinest/font.woff2)", { weight: "100 900" }));
   // From the <head> there's no <body> yet, and the browser then puts that after the bar.
   root.insertBefore(bar, document.body);

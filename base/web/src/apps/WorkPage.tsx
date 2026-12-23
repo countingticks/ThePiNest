@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { streetOf } from "@/apps/street";
 import type { Store, Work } from "@/apps/types";
 import { LINK, Notice } from "@/components/Landscape";
+import { Fade } from "@/components/Moves";
 import { Page, PageButtons, PageText } from "@/components/Page";
 import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -29,7 +30,7 @@ export function WorkNotice({ work }: { work: Work }) {
 /** How far it is and how it ended. All of it comes from the Pi, so it survives a reload. */
 export function WorkPage({ store, offline }: { store: Store; offline: boolean }) {
   const { work } = store;
-  const link = (href: string, text: string, variant?: "outline") => (
+  const link = (href: string, text: string, variant?: "soft") => (
     <Link href={href} className={buttonVariants({ variant })}>
       {text}
     </Link>
@@ -37,7 +38,7 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
   const there = [...store.installed, ...store.listed].some((app) => app.id === work.id);
   const again = work.id && there ? link(appPath(work.id), "Try again") : link(APPS, "Back to the apps");
   const card = (title: string, text: ReactNode, buttons?: ReactNode) => (
-    <Page title={title} scene={streetOf(store)} waits={work.state === "running"}>
+    <Page title={title} state={work.do ? work.state : "idle"} scene={streetOf(store)} waits={work.state === "running"}>
       {text}
       {buttons && <PageButtons>{buttons}</PageButtons>}
     </Page>
@@ -52,7 +53,7 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
           <Progress label="Progress" percent={work.percent} />
         </div>
         <p role="status" className="mt-3 text-[15px] leading-[22px] text-muted-foreground">
-          {offline ? "The Pi doesn’t answer. The page reconnects by itself." : (work.step ?? "Starting")}
+          <Fade value={offline ? "away" : work.step}>{offline ? "The Pi doesn’t answer. The page reconnects by itself." : (work.step ?? "Starting")}</Fade>
         </p>
       </>,
     );
@@ -67,7 +68,7 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
           <a href={app.url} className={buttonVariants()}>
             Open {app.name}
           </a>
-          {link(APPS, "Back to the apps", "outline")}
+          {link(APPS, "Back to the apps", "soft")}
         </>
       ) : (
         link(APPS, "Back to the apps")

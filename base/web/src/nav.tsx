@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
-import { leaving } from "@/motion";
+import { leaving, still } from "@/motion";
 
 // Where everything is. Old addresses lead to these, see pages_site in pinest/generate.py. A new one has to be in its list too.
 export const HOME = "/";
@@ -50,9 +50,11 @@ window.addEventListener("popstate", () => {
 });
 
 export function navigate(path: string, { state = null, replace = false }: { state?: NavState; replace?: boolean } = {}) {
-  if (path !== place.path) leaving();
+  const same = path === place.path;
+  if (!same) leaving();
   history[replace ? "replaceState" : "pushState"](state, "", path);
-  scrollTo(0, 0);
+  // To another page, motion.ts makes it look like scrolling.
+  scrollTo({ top: 0, behavior: same && !still() ? "smooth" : "instant" });
   arrive();
 }
 

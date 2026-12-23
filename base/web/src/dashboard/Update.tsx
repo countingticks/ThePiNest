@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, post } from "@/api";
 import { LINK, Notice } from "@/components/Landscape";
+import { Fade } from "@/components/Moves";
 import { ErrorLine, Page, PageButtons, PageText } from "@/components/Page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -72,7 +73,7 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
     </Button>
   );
   const lost = failed && <ErrorLine>That didn’t get through to the Pi. Try again.</ErrorLine>;
-  const back = (text: string, variant?: "outline") => (
+  const back = (text: string, variant?: "soft") => (
     <Link href={DASHBOARD} className={buttonVariants({ variant })}>
       {text}
     </Link>
@@ -82,7 +83,7 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
   switch (update.state) {
     case "running":
       return (
-        <Page title="Updating ThePiNest" scene={{ ladder: true, led: "again" }} waits>
+        <Page title="Updating ThePiNest" state="running" scene={{ ladder: true, led: "again" }} waits>
           <PageText>
             {update.back ? `Version ${update.to} didn’t work here, so ${update.from} is coming back.` : `To version ${update.to ?? update.available}.`} You
             can close this page, and it goes on.
@@ -91,13 +92,15 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
             <Progress label="Update" percent={update.percent} />
           </div>
           <p role="status" className="mt-3 text-[15px] leading-[22px] text-muted-foreground">
-            {offline ? "The dashboard is away for a moment. The page reconnects by itself." : (update.step ?? "Starting")}
+            <Fade value={offline ? "away" : update.step}>
+              {offline ? "The dashboard is away for a moment. The page reconnects by itself." : (update.step ?? "Starting")}
+            </Fade>
           </p>
         </Page>
       );
     case "done":
       return (
-        <Page title="ThePiNest is updated">
+        <Page title="ThePiNest is updated" state="done">
           <PageText>
             This is version {update.to} now. <WhatsNew update={update} />
           </PageText>
@@ -106,7 +109,7 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
             {status.restartNeeded ? (
               <>
                 <Button onClick={onRestartPi}>Restart the Pi</Button>
-                {back("Later", "outline")}
+                {back("Later", "soft")}
               </>
             ) : (
               back("Back to the dashboard")
@@ -116,7 +119,7 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
       );
     case "failed":
       return (
-        <Page title="The update didn’t work">
+        <Page title="The update didn’t work" state="failed">
           {update.error ? (
             update.error.split("\n").map((line, i) => <PageText key={i}>{line}</PageText>)
           ) : (
@@ -125,13 +128,13 @@ export function UpdatePage({ status, offline, onStarted, onSignedOut, onRestartP
           {lost}
           <PageButtons>
             {again("Try again")}
-            {update.error && back("Back to the dashboard", "outline")}
+            {update.error && back("Back to the dashboard", "soft")}
           </PageButtons>
         </Page>
       );
     case "interrupted":
       return (
-        <Page title="The update was interrupted">
+        <Page title="The update was interrupted" state="interrupted">
           <PageText>Maybe the Pi restarted meanwhile. Version {update.to} isn’t completely installed yet, and this goes on from there.</PageText>
           {lost}
           <PageButtons>{again("Finish the update")}</PageButtons>

@@ -1,6 +1,6 @@
 # Writing an app
 
-An app is a folder with a small Python program and, if you like, a page. ThePiNest does the rest: the web address, a place on the home page and the dashboard, starting
+An app is a folder with a small Python program and, if you like, a page. ThePiNest does the rest: the web address, a place on the apps page and the dashboard, starting
 it with the Pi, restarting it when it's stuck, and keeping it away from everything else.
 
 **The format can still change until apps have been out for a while.** Then this page says so.
@@ -66,7 +66,7 @@ files = "web"
 |---|---|
 | `format` | Always 1 |
 | `id` | 2 to 20 lowercase letters, numbers and dashes. It never changes, because the saved data belongs to it |
-| `name`, `description` | What people see on the home page |
+| `name`, `description` | What people see on the apps page |
 | `version` | Three numbers. Make it higher for every change you install or share |
 | `start` | The Python file in `server/` that runs |
 | `address` | Optional: the address to suggest, if it isn't the `id`. `todo` becomes `http://todo.home.internal`. Everyone can choose another one |

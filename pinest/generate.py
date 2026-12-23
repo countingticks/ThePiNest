@@ -118,6 +118,7 @@ BAR = f"""\
 	handle /.pinest/font.woff2 {{
 		root * {RELEASE}/base/web/dist/assets
 		rewrite * /geist-latin-wght-normal.woff2
+		header Cache-Control "max-age=31536000, immutable"
 		file_server
 	}}
 	handle /.pinest/* {{
@@ -153,6 +154,7 @@ def caddy_site(settings, part):
 	}}
 	handle {{
 		root * {web['root']}/{web['files']}
+		header Cache-Control no-cache
 		try_files {{path}} /index.html
 		@bar {{
 			path / /index.html
@@ -205,6 +207,31 @@ ADMIN_PAGES = f"""\
 """
 
 
+# Without no-cache, browsers keep a page for as long as they like, and show the old one after an update. With it they ask each time whether it's still
+# the same. What's in assets has another name when it changes, so it's never asked for again. Otherwise the fonts come late after every refresh, and
+# the menu jumps. A page that was kept anyway asks for a program that's gone. It must never get index.html for that: then it stays white.
+FILES = f"""\
+	handle /assets/* {{
+		root * {RELEASE}/base/web/dist
+		@here file
+		header @here Cache-Control "max-age=31536000, immutable"
+		@gone {{
+			path *.js
+			not file
+		}}
+		header @gone Cache-Control no-cache
+		rewrite @gone /gone.js
+		file_server
+	}}
+	handle {{
+		root * {RELEASE}/base/web/dist
+		header Cache-Control no-cache
+		try_files {{path}} /index.html
+		file_server
+	}}
+"""
+
+
 def pages_site(settings):
     body = STRICT + PAGES
     if settings.dashboard:
@@ -218,12 +245,7 @@ http://{settings.domain} {{
 	handle /api/* {{
 		respond 404
 	}}
-	handle {{
-		root * {RELEASE}/base/web/dist
-		try_files {{path}} /index.html
-		file_server
-	}}
-}}
+{FILES}}}
 """
 
 

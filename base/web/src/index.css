@@ -29,6 +29,9 @@
 
   --color-broken: var(--broken);
   --color-logs: var(--logs);
+  --color-soft: var(--soft);
+  --color-button: var(--button);
+  --color-danger: var(--danger);
   --color-over: var(--over);
   --color-graph: var(--graph);
   --color-deep: var(--deep);
@@ -48,6 +51,11 @@
   --ring: #d97757;
   --primary: color-mix(in oklab, #d97757, #c9694b var(--dark));
   --primary-foreground: #141413;
+  /* The main button is lighter than the door, and its edge darker, so the edge can be seen. */
+  --button: color-mix(in oklab, #eba487, #dc9074 var(--dark));
+  --button-edge: color-mix(in oklab, rgb(122 48 24 / 0.6), rgb(94 36 18 / 0.95) var(--dark));
+  --soft-edge: color-mix(in oklab, rgb(20 12 8 / 0.24), rgb(0 0 0 / 0.55) var(--dark));
+  --soft: #282724;
   --over: #f0a58a;
   --graph: #ebc9b8;
 
@@ -115,9 +123,12 @@
   --muted-foreground: color-mix(in oklab, #5e5d59, #b0aea5 var(--flip));
   --muted: color-mix(in oklab, #ece9df, #3b3a36 var(--dark));
   --border: color-mix(in oklab, rgb(31 30 29 / 0.14), rgb(250 249 245 / 0.13) var(--flip));
+  --soft: color-mix(in oklab, #f3f1ea, #353430 var(--dark));
   --input: color-mix(in oklab, rgb(20 20 19 / 0.42), rgb(250 249 245 / 0.42) var(--flip));
   --destructive: color-mix(in oklab, #8a2c17, #f0a58a var(--flip));
   --destructive-foreground: color-mix(in oklab, #ffffff, #141413 var(--flip));
+  --danger: color-mix(in oklab, #b84a30, #f0a58a var(--flip));
+  --danger-edge: color-mix(in oklab, rgb(84 22 8 / 0.8), rgb(94 36 18 / 0.95) var(--flip));
   --broken: color-mix(in oklab, #fbede7, #3a2822 var(--dark));
   --logs: color-mix(in oklab, #f5f3ec, #1b1b19 var(--dark));
   color-scheme: light;
@@ -132,8 +143,15 @@
   body { @apply bg-background font-sans text-foreground antialiased; }
   a, button { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled) { cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  /* Never a line around anything. With the keyboard, what has the focus gets a tint instead, and a button a darker one, see `.raised`. */
+  :focus-visible { outline: none; background-color: color-mix(in oklab, currentColor 16%, transparent); }
+  label:has([type="checkbox"]:focus-visible) { border-radius: 8px; background-color: color-mix(in oklab, currentColor 10%, transparent); }
 }
+
+/* Until the page has everything it shows, see `openSoon` in motion.ts. Only the colour of the sky is there. */
+.opening body { background: #ebc9b8; }
+.opening[data-pinest-theme="dark"] body { background: #2b2925; }
+.opening #root { visibility: hidden; }
 
 @layer components {
   /* What the page is as wide as, and the card that starts on the ground line. */
@@ -142,8 +160,21 @@
 
   /* A link on a name that covers its whole row. Whatever sits on top of it needs `relative`. */
   .covers::after { content: ""; position: absolute; inset: 0; }
-  .covers:focus-visible { outline: none; }
-  .covers:focus-visible::after { outline: 3px solid var(--ring); outline-offset: -3px; }
+  .covers:focus-visible { background: none; }
+  .covers:focus-visible::after { border-radius: 10px; background: color-mix(in oklab, currentColor 10%, transparent); }
+
+  /* A button has a thin edge at the bottom, darker than itself, and only its shade changes under the mouse. */
+  .raised {
+    --shade: transparent;
+    box-shadow: inset 0 0 0 40px var(--shade), 0 1.5px 1.5px var(--edge, var(--soft-edge));
+    transition: box-shadow 160ms ease-out, translate 160ms ease-out;
+  }
+  @media (hover: hover) {
+    .raised:hover { --shade: rgb(128 110 95 / 0.12); }
+  }
+  .raised:focus-visible { --shade: rgb(128 110 95 / 0.28); }
+  .raised:active { --shade: rgb(128 110 95 / 0.2); translate: 0 1px; box-shadow: inset 0 0 0 40px var(--shade), 0 0 0 transparent; transition-duration: 60ms; }
+  .raised:disabled { box-shadow: none; }
 
   /* Nothing sticks out sideways. The sky goes on behind the ground, and the earth under its end, because the ground moves up and down between pages. */
   .landscape { overflow: clip; }
@@ -215,6 +246,11 @@
 .view.leaving { inset: 0 0 auto; }
 .moving .edge { display: block; }
 .moving .sheet { position: relative; z-index: 1; background: none; }
+
+/* These colours of the system leave out tints, so there a line has to show it. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

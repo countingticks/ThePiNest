@@ -1,13 +1,14 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { post } from "@/api";
-import { restartOnDashboard, session, useAccount, type Account } from "@/components/account";
+import { heard, restartOnDashboard, session, useAccount, type Account } from "@/components/account";
 import { Drawing, FarHill, Heaven, NearHill, Soil, type Scene } from "@/components/Drawing";
+import { Fade } from "@/components/Moves";
 import { Moon, Sun } from "@/components/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { arrived } from "@/motion";
+import { arrived, ready } from "@/motion";
 import { APPS, DASHBOARD, HOME, Link, navigate, pageAbove, PASSWORD, SIGN_IN, usePlace } from "@/nav";
 import { useTheme } from "@/theme";
 
@@ -60,28 +61,30 @@ function PageMenu({ account }: { account: Account }) {
       </div>
       <div className="-mr-3 ml-auto flex items-center max-[385px]:-mr-[7px] max-[340px]:-mr-1">
         <ThemeButton />
-        {signedIn && (
-          <Menu>
-            <MenuTrigger className={cn(ITEM, "gap-1.5")}>
-              Admin
-              <svg className="max-[340px]:hidden" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2.5 4.5 6 8l3.5-3.5" />
-              </svg>
-            </MenuTrigger>
-            <MenuContent>
-              <MenuItem onClick={() => navigate(PASSWORD, { state: { from: path } })}>Change password</MenuItem>
-              <MenuItem disabled={noRestart} onClick={onRestartPi}>
-                Restart the Pi
-              </MenuItem>
-              <MenuItem onClick={signOut}>Sign out</MenuItem>
-            </MenuContent>
-          </Menu>
-        )}
-        {signedIn === false && path !== SIGN_IN && (
-          <Link href={SIGN_IN} state={{ from: path }} className={ITEM}>
-            Sign in
-          </Link>
-        )}
+        <Fade as="div" value={!!signedIn || path === SIGN_IN}>
+          {signedIn && (
+            <Menu>
+              <MenuTrigger className={cn(ITEM, "gap-1.5")}>
+                Admin
+                <svg className="max-[340px]:hidden" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2.5 4.5 6 8l3.5-3.5" />
+                </svg>
+              </MenuTrigger>
+              <MenuContent>
+                <MenuItem onClick={() => navigate(PASSWORD, { state: { from: path } })}>Change password</MenuItem>
+                <MenuItem disabled={noRestart} onClick={onRestartPi}>
+                  Restart the Pi
+                </MenuItem>
+                <MenuItem onClick={signOut}>Sign out</MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
+          {signedIn === false && path !== SIGN_IN && (
+            <Link href={SIGN_IN} state={{ from: path }} className={ITEM}>
+              Sign in
+            </Link>
+          )}
+        </Fade>
       </div>
     </nav>
   );
@@ -102,6 +105,8 @@ export function Stage({ children }: { children: ReactNode }) {
     if (!path || !words) return;
     const above = pageAbove({ path, state: history.state }).href;
     arrived({ path, place: PAGES.findIndex(([href]) => href === above), middle, nobody, loading });
+    // Who's signed in decides about the menu and some buttons.
+    if (nobody || (!loading && (account.signedIn !== null || account.alone))) ready();
   }, [shown, words]);
 
   return (
@@ -147,7 +152,7 @@ export function Landscape({ nobody = false, scene, middle = false, loading = fal
   const { path } = usePlace();
   useLayoutEffect(() => {
     // While a page doesn't know yet who's signed in, the menu stays as the page before had it.
-    session.signedIn = account.signedIn ?? session.signedIn;
+    if (account.signedIn !== null) heard(account.signedIn);
     show({ path, nobody, scene, middle, loading, account: nobody ? account : { ...account, signedIn: session.signedIn } });
   });
   return (
@@ -171,6 +176,8 @@ export function Overview({ title, under, above, big, ...rest }: {
   scene: Scene;
   children: ReactNode;
 }) {
+  // The title takes the place of a grey bar. On a page that opens with it, it comes with the rest.
+  const wasLoading = useRef(!title);
   return (
     <Landscape
       {...rest}
@@ -182,18 +189,25 @@ export function Overview({ title, under, above, big, ...rest }: {
           <div className="max-w-[540px]">
             {above}
             {title ? (
-              <h1
+              <Fade
+                as="h1"
+                value={title}
+                appear={wasLoading.current}
                 className={cn(
                   big ? "text-[clamp(38px,5vw,72px)]" : "text-[clamp(38px,5vw,60px)]",
                   "font-serif leading-[1.08] font-medium tracking-[-0.022em] text-balance",
                 )}
               >
                 {title}
-              </h1>
+              </Fade>
             ) : (
               <Skeleton aria-label="Loading" className="h-14 w-[min(420px,80%)]" />
             )}
-            {under && <div className="mt-3.5 max-w-[470px] text-lg leading-[27px] text-pretty text-muted-foreground">{under}</div>}
+            {under && (
+              <Fade as="div" value={typeof under === "string" ? under : title} className="mt-3.5 max-w-[470px] text-lg leading-[27px] text-pretty text-muted-foreground">
+                {under}
+              </Fade>
+            )}
           </div>
         </div>
       }

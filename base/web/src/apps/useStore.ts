@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isFromBefore, poll as ask } from "@/api";
 import type { Store } from "@/apps/types";
-import { session } from "@/components/account";
+import { heard, session } from "@/components/account";
+import { forget, recall, remember } from "@/kept";
 
 const POLL_MS = 5000;
 const POLL_BUSY_MS = 1500;
 
 /** The last answer, for when the page is opened again. */
-let kept: { store: Store; offline: boolean } | null = null;
+const recalled = recall<Store>("store");
+let kept: { store: Store; offline: boolean } | null = recalled && { store: recalled.data, offline: false };
 
 const keptStore = () => kept && { ...kept.store, signedIn: session.signedIn ?? kept.store.signedIn };
 
@@ -19,12 +21,15 @@ export function useStore(onSessionEnded: () => void) {
   const poll = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
-    if (store) kept = { store, offline };
+    if (!store) return;
+    kept = { store, offline };
+    if (!offline) remember("store", store);
   }, [store, offline]);
 
   /** Show a change right away, before the next answer from the Pi. */
   const patch = useCallback((change: Partial<Store>) => {
     if (!last.current) return;
+    if (change.signedIn !== undefined) heard(change.signedIn);
     last.current = { ...last.current, ...change };
     setStore(last.current);
   }, []);
@@ -44,7 +49,11 @@ export function useStore(onSessionEnded: () => void) {
         if (!alive || mine !== latest) return;
         const before = last.current;
         // Another version runs there now, and it has its own page.
-        if (before && before.version !== next.version) return location.reload();
+        if (before && before.version !== next.version) {
+          forget();
+          return location.reload();
+        }
+        heard(next.signedIn);
         last.current = next;
         failures = 0;
         setStore(next);

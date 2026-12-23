@@ -21,7 +21,7 @@ try_app() {      # what to install, and its id. Installing already fails when it
   address="$(sed -n "/^\[apps.$2\]/,/^\[/s/^address = \"\(.*\)\".*/\1/p" /etc/pinest/pinest.toml)"
   code="$(at "$address" / -o /dev/null -w '%{http_code}')"
   ok "$2: its address answers ($code)" test "$code" -lt 500 -a "$code" -ge 200
-  ok "$2: up on the home page" until_listed "$2" up
+  ok "$2: not on the home page" until_listed "$2" None
   ok "$2: starts again" systemctl restart "pinest-app-$2"
   ok "$2: and answers again" until_answers "$2"
 }
@@ -145,7 +145,7 @@ ok "notes: in its font" is "$(at notes /.pinest/font.woff2 -o /dev/null -w '%{ht
 ok "notes: and nothing else is there" is "$(at notes /.pinest/apps.json -o /dev/null -w '%{http_code}')" 404
 ok "notes: writing one" is "$(at notes /api/notes -H "Origin: http://notes.$domain" -d '{"text": "Milk"}' -o /dev/null -w '%{http_code}')" 201
 ok "notes: reading it" until_at notes /api/notes Milk
-ok "notes: up on the home page" until_listed notes up
+ok "notes: not on the home page" until_listed notes None
 on_dashboard() { curl -s --resolve "dashboard.$domain:80:127.0.0.1" "http://dashboard.$domain/api/status" | python3 -c 'import json,sys; print({s["id"]: s["state"] for s in json.load(sys.stdin)["services"]}.get("notes"))'; }
 ok "notes: running on the dashboard" bash -c "$(declare -f on_dashboard); domain=$domain; for _ in {1..30}; do [ \"\$(on_dashboard)\" = running ] && exit; sleep 0.5; done; exit 1"
 ok "notes: starts with the Pi" systemctl is-enabled pinest-app-notes.service pinest-door-notes.socket
@@ -158,7 +158,7 @@ ok "at another address, with the same notes" is "$(at paper /api/notes)" "$befor
 ok "gone from the first one" bash -c "! curl -s --resolve notes.$domain:80:127.0.0.1 http://notes.$domain/ | grep -q '<h1>Notes'"
 
 mkdir -p notes/server notes/web && tar -xzf /release/apps/notes-*.tar.gz -C notes
-sed -i 's/1.0.1/1.1.0/' notes/app.toml
+sed -i 's/1.0.5/1.1.0/' notes/app.toml
 ok "your own never replaces one from the repository" bash -c "! pinest install ./notes --yes --any-machine > out.txt && grep -q 'already have Notes' out.txt"
 echo folder > /opt/pinest-apps/notes/from      # as if it always was
 sed -i "s/^    prepare()/    prepare()\n    import sqlite3; db = sqlite3.connect(os.path.join(DATA, 'notes.db')); db.execute('DELETE FROM notes'); db.commit(); raise SystemExit('ruined')/" notes/server/server.py

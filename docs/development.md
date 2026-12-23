@@ -18,7 +18,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 | `tools/` | `package.sh` makes the release download, `build_apps.py` builds their pages in a closed container, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
 | `.github/workflows` | The same checks on GitHub for every push, the release, and publishing the apps |
 | `base/home`, `base/dashboard`, `base/apps` | `server/` is a Python API on localhost, each with its own user and rights |
-| `base/web` | Their three pages, in one project: `src/home`, `src/dashboard` and `src/apps`. They share one address, and with it the sign-in. `src/components` has what they look like: `Landscape.tsx` is the top of every page with its menu, `Drawing.tsx` the house and what it can say, `Page.tsx` a page with one card, and the colours are in `index.css`. `motion.ts` is how one page turns into another, and `sky.ts` how day turns into night. `bar.js` is the bar over every app |
+| `base/web` | Their three pages, in one project: `src/home`, `src/dashboard` and `src/apps`. They share one address, and with it the sign-in. `src/components` has what they look like: `Landscape.tsx` is the top of every page with its menu, `Drawing.tsx` the house and what it can say, `Page.tsx` a page with one card, and the colours are in `index.css`. `motion.ts` is how one page turns into another and how rows and the card move when something on a page changes, `Moves.tsx` has the smaller movements, and `sky.ts` how day turns into night. `bar.js` is the bar over every app |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
@@ -123,6 +123,11 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - Code from an app or its packages only runs in its box, or in the container of `build_apps.py`. Never in a job that may write to the repository.
 - The bar over apps is `base/web/bar.js`. It runs inside pages that nobody here wrote, so it leaves no names behind, asks for nothing, and only has links and the button for light or dark. An app could take it out or change it,
   so nothing may ever depend on it. The app's own files stay as they are: Caddy serves a copy of its `index.html` with one line more.
+- The bar looks exactly like the menu of the pages (`PageMenu` in `Landscape.tsx`), without who's signed in, which an app must not know. Change both together.
+- A page is shown when it's complete (`openSoon` in `motion.ts`), so nothing jumps or appears later. After a refresh it begins with the last answers, kept in the tab by `kept.ts`, which signing out empties.
+- Browsers must never keep a page without asking: Caddy sends `no-cache` with every file except those in `assets`, whose names change with what's in them, and `gone.js` for a program that an update took away. Otherwise the old version stays, or a white page.
+- Installed apps aren't on the home page. They're opened from the apps page.
+- No field ever gets the focus by itself: not when a page or dialog opens, and not after a mistake. A field with the focus has a darker border and no ring around it.
 - Light or dark is only what someone chose with the button, never what the device says, and light is the default. The choice is the cookie `pinest-theme` for every address at home,
   because the pages and the bar over apps share it, see `theme.ts`. Apps can read and change it, so it must never decide anything but colours.
 - Whatever goes wrong with an app is a note. It never stops `apply`, an update or the base.
@@ -133,10 +138,13 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - No passwords, tokens or personal details in the repository. Passwords go in files on the Pi that only root and their service can read.
 - Lookups through `127.0.0.1` skip ad blocking. To test blocking, ask the Pi's network address.
 - The questions work in every terminal: `setup.py` has them in plain text, and `terminal.py` only changes how they look. A new question needs a `label` for it.
+- Nothing gets a line around it, also not when it has the focus. All buttons have a thin edge at the bottom, see `button.tsx` and `.raised` in `index.css`. What has the focus from the keyboard gets a tint, so it can still be seen.
+- The sun and the moon have the same place on a page. On the pages with the street it's a different one, so they wander between pages. A part of the drawing that's on several pages keeps its name (`data-part`), otherwise it fades in again.
 - Pages: plain rows instead of card grids, colour only when it means something, no emojis, fonts bundled and never loaded from the web.
 - The drawing is decoration: the title next to it always says the same in words. It has to stay off the text in every window from 320 wide.
 - There's one landscape for all pages (`Stage` in `Landscape.tsx`). A page only says what's different, and it keeps its last answers for when it's opened again.
 - Motion never holds anyone up: address, focus and theme change at once, and only the look follows. With reduced motion, everything changes at once. No library for it.
+- A row that can come, go or move says so with `data-row`, and `settle` in `motion.ts` does the rest. It needs a `key` that stays with what it shows. Text that changes in place goes in `Fade`.
 - Every colour that differs between light and dark is a mix of both in `index.css`, so it can turn with the sky.
 - Pages are plain HTTP, so what browsers only allow with HTTPS isn't there, such as `navigator.clipboard`.
 - Apps stay in the order they were installed in, also after an update or a new address: it decides which home each one has on the apps page.

@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { ApiError, changePassword, type PiholeResult } from "@/api";
 import { AdminName, ErrorLine, Field, lockedText, Page, PageButtons, PageText } from "@/components/Page";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { typeAgain } from "@/lib/utils";
 import { Link, pageAbove, usePlace } from "@/nav";
 
 const MIN_LENGTH = 10; // as in server/auth.py
@@ -32,7 +33,7 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
   const fields = { current, new: fresh, again };
   const show = (p: Problem) => {
     setProblem(p);
-    if (p.field) fields[p.field].current?.select();
+    if (p.field) typeAgain(fields[p.field].current);
   };
   const error = (field: Problem["field"]) => (problem?.field === field ? problem?.text : undefined);
 
@@ -62,7 +63,7 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
 
   if (done) {
     return (
-      <Page title="Password changed" scene={{ lock: true }}>
+      <Page title="Password changed" state="done" scene={{ lock: true }}>
         <div role="status">
           <PageText>{DONE[done]}</PageText>
           <PageText>Other devices that were signed in are signed out.</PageText>
@@ -80,7 +81,7 @@ export function ChangePassword({ onChanged, onSignedOut }: { onChanged: () => vo
       <PageText>For the dashboard and Pi-hole’s page.</PageText>
       <form onSubmit={submit}>
         <AdminName />
-        <Field type="password" ref={current} id="current" label="Current password" autoComplete="current-password" autoFocus error={error("current")} />
+        <Field type="password" ref={current} id="current" label="Current password" autoComplete="current-password" error={error("current")} />
         <Field
           type="password"
           ref={fresh}

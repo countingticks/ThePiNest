@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fade } from "@/components/Moves";
 import { Arrow, Copy, Tick } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,10 +44,10 @@ function ServiceRow({ service: s }: { service: Service }) {
       </span>
       <span className="phone:col-start-1 phone:empty:hidden">
         {s.status === "down" && (
-          <span className="inline-flex items-center gap-[7px] text-[15px] font-medium whitespace-nowrap text-destructive">
+          <Fade appear className="inline-flex items-center gap-[7px] text-[15px] font-medium whitespace-nowrap text-destructive">
             <span className="size-[9px] rounded-full bg-current" />
             Not answering
-          </span>
+          </Fade>
         )}
       </span>
     </>
@@ -55,7 +56,7 @@ function ServiceRow({ service: s }: { service: Service }) {
 
   if (!s.url) {
     return (
-      <li className={cn(ROW, ITEM)}>
+      <li data-row className={cn(ROW, ITEM)}>
         {inside}
         <span className={end}>
           {s.address && (
@@ -66,7 +67,7 @@ function ServiceRow({ service: s }: { service: Service }) {
               onClick={() => setCopied(copyText(address.current!))}
               className={buttonVariants({ variant: "icon" })}
             >
-              {copied ? <Tick /> : <Copy />}
+              <Fade value={copied}>{copied ? <Tick /> : <Copy />}</Fade>
             </button>
           )}
           <span role="status" className="sr-only">
@@ -77,7 +78,7 @@ function ServiceRow({ service: s }: { service: Service }) {
     );
   }
   const row = {
-    className: cn(ROW, "transition-[background-color] hover:bg-primary/12 focus-visible:-outline-offset-3"),
+    className: cn(ROW, "transition-[background-color] hover:bg-primary/12"),
     children: (
       <>
         {inside}
@@ -88,7 +89,7 @@ function ServiceRow({ service: s }: { service: Service }) {
     ),
   };
   return (
-    <li className={cn(ITEM, "last:[&>a]:rounded-b-2xl")}>
+    <li data-row className={cn(ITEM, "last:[&>a]:rounded-b-2xl")}>
       {s.url.startsWith(`${location.origin}/`) ? <Link href={s.url.slice(location.origin.length)} {...row} /> : <a href={s.url} {...row} />}
     </li>
   );

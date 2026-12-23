@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get } from "@/api";
+import { useFade } from "@/components/Moves";
 import { Page, ErrorLine } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,8 @@ export function Logs({ service, onSignedOut }: { service: Service; onSignedOut: 
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLPreElement>(null);
+
+  useFade(box, lines);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -33,7 +36,7 @@ export function Logs({ service, onSignedOut }: { service: Service; onSignedOut: 
       title={`${service.name} logs`}
       wide
       actions={
-        <Button variant="outline" disabled={busy} onClick={load}>
+        <Button variant="soft" disabled={busy} onClick={load}>
           Refresh
         </Button>
       }

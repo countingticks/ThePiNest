@@ -206,9 +206,9 @@ class InstallAppTest(AppPiTest):
         self.assertIn("reverse_proxy unix//run/pinest-apps/todo.sock", self.pi.read("/etc/caddy/pinest/todo.caddy"))
         self.assertIn("http://lists.nest.example.com {", self.pi.read("/etc/caddy/pinest/todo.caddy"))
         self.assertIn('"pinest-app-todo.service"', self.pi.read("/etc/polkit-1/rules.d/50-pinest.rules"))
-        for name in ("home", "dashboard"):
-            entry = next(e for e in json.loads(self.pi.read(f"/etc/pinest/generated/{name}.json")) if e["id"] == "todo")
-            self.assertEqual(entry["check"], "unix:/run/pinest-apps/todo.sock")
+        lists = {name: {e["id"]: e for e in json.loads(self.pi.read(f"/etc/pinest/generated/{name}.json"))} for name in ("home", "dashboard")}
+        self.assertEqual(lists["dashboard"]["todo"]["check"], "unix:/run/pinest-apps/todo.sock")
+        self.assertNotIn("todo", lists["home"], "apps are opened from the apps page")
         self.saved("mine")
 
         self.changer().remove("todo", data=False)

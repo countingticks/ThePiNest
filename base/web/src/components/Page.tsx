@@ -2,13 +2,16 @@ import { type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import { useAccount } from "@/components/account";
 import { LOST, type Scene } from "@/components/Drawing";
 import { Landscape, LINK } from "@/components/Landscape";
+import { Fade } from "@/components/Moves";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link, pageAbove, usePlace, useTitle } from "@/nav";
 
 /** A page with one thing on it: a card, and the house stands on it. */
-export function Page({ title, wide, actions, scene = {}, noWayBack, waits, loading, children }: {
+export function Page({ title, state, wide, actions, scene = {}, noWayBack, waits, loading, children }: {
   title: string;
+  /** What the page is about right now. When it changes, everything on the card is new. */
+  state?: string;
   wide?: boolean;
   actions?: ReactNode;
   scene?: Scene;
@@ -44,7 +47,7 @@ export function Page({ title, wide, actions, scene = {}, noWayBack, waits, loadi
             <span className="font-medium">{away.title}.</span> {away.under}
           </p>
         )}
-        <div inert={!!stuck} className={stuck ? "opacity-45" : undefined}>
+        <div key={state} inert={!!stuck} className={stuck ? "opacity-45" : undefined}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="font-serif text-[30px] leading-9 font-medium tracking-[-0.015em] text-balance wrap-anywhere">{title}</h1>
             {actions}
@@ -64,23 +67,23 @@ export const LoadingPage = ({ scene }: { scene?: Scene }) => (
 );
 
 export function PageText({ children }: { children: ReactNode }) {
-  return <p className="mt-2.5 text-base leading-[25px] text-pretty wrap-anywhere text-muted-foreground">{children}</p>;
+  return <p data-row className="mt-2.5 text-base leading-[25px] text-pretty wrap-anywhere text-muted-foreground">{children}</p>;
 }
 
 /** The buttons at the end of a card, each as wide as the card. */
 export function PageButtons({ children }: { children: ReactNode }) {
-  return <div className="mt-7 flex flex-col gap-2.5">{children}</div>;
+  return <div data-row className="mt-7 flex flex-col gap-2.5">{children}</div>;
 }
 
 export function ErrorLine({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="mt-2 flex gap-2 text-[15px] leading-[21px] text-destructive">
+    <Fade as="p" appear role="alert" className="mt-2 flex gap-2 text-[15px] leading-[21px] text-destructive">
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="mt-[1.5px] shrink-0">
         <circle cx="9" cy="9" r="7.2" />
         <path d="M9 5.2v4.6M9 12.6v.1" />
       </svg>
       <span className="min-w-0 wrap-anywhere">{children}</span>
-    </p>
+    </Fade>
   );
 }
 
@@ -99,14 +102,14 @@ export function Field({ id, label, hint, error, end, disabled, ref, ...props }: 
   ref: Ref<HTMLInputElement>;
 }) {
   return (
-    <div className="mt-5">
+    <div data-row className="mt-5">
       <label htmlFor={id} className="block text-[15px] leading-5 font-medium">
         {label}
       </label>
       <div
         className={cn(
-          "mt-[7px] flex h-12 items-center rounded-[10px] bg-card focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-ring",
-          error ? "border-2 border-destructive" : "border border-input",
+          "mt-[7px] flex h-12 items-center rounded-[10px] border-2 bg-card",
+          error ? "border-destructive" : "border-input focus-within:border-foreground",
           disabled && "opacity-45",
         )}
       >

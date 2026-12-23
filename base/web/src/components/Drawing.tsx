@@ -94,7 +94,8 @@ export function Mark({ index }: { index?: number }) {
 function House({ lights, smoke, unplugged, led, ladder, lock, sign, street }: Scene & Required<Pick<Scene, "lights" | "led">>) {
   return (
     <>
-      <path d="M340 60V32h14v34" fill="var(--wall)" />
+      {/* Its lower end is the line of the roof. */}
+      <path d="M340 59.2V32h14v38.9Z" fill="var(--wall)" />
       <path d="M262 129V78l48-40 48 40v51Z" fill="var(--wall)" />
       <path d="M248 86l62-52 62 52" />
       <path d="M298 129v-31h23v31" fill="var(--door)" />
@@ -110,7 +111,7 @@ function House({ lights, smoke, unplugged, led, ladder, lock, sign, street }: Sc
         </g>
       )}
       {ladder && <path data-part="ladder" d="M232 129l27-62M242 129l27-62M236 120h10M240 110h10M245 99h10M249 89h10M254 78h10" />}
-      <g data-part={street ? "tree" : "both-trees"} className={street && "phone:hidden"}>
+      <g data-part="tree" className={street && "phone:hidden"}>
         <path d="M212 52c17 0 21 16 18 28-3 11-10 14-18 14s-15-3-18-14c-3-12 1-28 18-28Z" fill="var(--leaf)" />
         <path d="M212 129V78M212 104l9-9" />
       </g>
@@ -156,8 +157,9 @@ const classes = (scene: Scene, middle?: boolean) => cn("drawing block max-w-none
 export function Heaven({ scene, middle }: { scene: Scene; middle?: boolean }) {
   const { sun = "sun", street } = scene;
   const at = houseAt(scene, middle), x = beside(at);
-  const [sunX, sunY] = sun === "hot" ? [x(446), 98] : street ? [at + 260, 78] : [x(452), 106];
-  const [moonX, moonY] = [x(452), 106];
+  // Both have the same place. Over the street it's higher and further right, so they wander when the page changes.
+  const [moonX, moonY] = street ? [at + 260, 78] : [x(452), 106];
+  const [sunX, sunY] = sun === "hot" ? [x(446), 98] : [moonX, moonY];
   return (
     <div aria-hidden="true" data-sun={`${sunX} ${sunY}`} data-moon={`${moonX} ${moonY}`} className={cn(classes(scene, middle), "heaven", sun === "none" && "invisible")}>
       <div className="wheel" style={{ left: sunX, top: `calc(${sunY}px + var(--wheel))` }}>
@@ -174,7 +176,7 @@ export function Heaven({ scene, middle }: { scene: Scene; middle?: boolean }) {
         <svg
           width="80"
           height="80"
-          viewBox="-40 -40 80 80"
+          viewBox="-34 -47 80 80"
           className="absolute max-w-none rotate-180"
           style={{ left: sunX - moonX - 40, top: `calc(var(--wheel) + ${sunY - moonY - 40}px)` }}
         >
@@ -238,7 +240,7 @@ export function Drawing({ scene, middle }: { scene: Scene; middle?: boolean }) {
         {!street && (
           <g data-part="right-tree" transform={`translate(${at + 335} ${GROUND})`} className="phone:hidden">
             <path d="M0-100c21 0 27 21 22 38-3 13-12 18-22 18s-19-5-22-18c-5-17 1-38 22-38Z" fill="var(--leaf)" />
-            <path d="M0 0V-64M0-40l-10-10" />
+            <path d="M0 0V-64M0-28l-9.5-9.5" />
           </g>
         )}
       </g>

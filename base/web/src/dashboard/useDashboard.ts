@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isFromBefore, poll as ask } from "@/api";
-import { session } from "@/components/account";
+import { heard, session } from "@/components/account";
+import { forget, recall, remember } from "@/kept";
 import type { Offline, Status } from "@/dashboard/types";
 import { UPDATE } from "@/nav";
 
@@ -16,14 +17,16 @@ const goingAway = (s: Status): Exclude<Offline, "lost"> =>
 const updating = (s: Status) => s.update?.state === "running";
 
 /** The last answer, for when the page is opened again. */
-let kept: { status: Status; offline: Offline } | null = null;
+const recalled = recall<Status>("status");
+let kept: { status: Status; offline: Offline } | null = recalled && { status: recalled.data, offline: goingAway(recalled.data) };
+
+const seenBy = (signedIn: boolean, status: Status): Status =>
+  signedIn ? { ...status, signedIn } : { ...status, signedIn, actions: undefined, pihole: { ...status.pihole, domains: undefined, devices: undefined } };
 
 /** Someone may have signed in or out on another page meanwhile. What only the admin sees goes away with that. */
 function keptStatus(): Status | null {
   if (!kept) return null;
-  const { status } = kept, signedIn = session.signedIn ?? status.signedIn;
-  if (signedIn) return { ...status, signedIn };
-  return { ...status, signedIn, actions: undefined, pihole: { ...status.pihole, domains: undefined, devices: undefined } };
+  return seenBy(session.signedIn ?? kept.status.signedIn, kept.status);
 }
 
 /** Keeps the status fresh, notices when the Pi stops answering and reconnects by itself. */
@@ -35,12 +38,15 @@ export function useDashboard(onSessionEnded: () => void) {
   const poll = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
-    if (status) kept = { status, offline };
+    if (!status) return;
+    kept = { status, offline };
+    if (offline !== "lost") remember("status", seenBy(status.signedIn, status));
   }, [status, offline]);
 
   /** Show a change right away, before the next answer from the Pi. */
   const patch = useCallback((change: Partial<Status>) => {
     if (!last.current) return;
+    if (change.signedIn !== undefined) heard(change.signedIn);
     last.current = { ...last.current, ...change };
     setStatus(last.current);
     setOffline(goingAway(last.current));
@@ -61,7 +67,11 @@ export function useDashboard(onSessionEnded: () => void) {
         const before = last.current;
         const away = goingAway(next);
         // Another version runs there now, and it has its own pages.
-        if (before?.update && next.update && before.update.version !== next.update.version) return location.reload();
+        if (before?.update && next.update && before.update.version !== next.update.version) {
+          forget();
+          return location.reload();
+        }
+        heard(next.signedIn);
         last.current = next;
         failures.current = { count: 0, since: 0 };
         setStatus(next);

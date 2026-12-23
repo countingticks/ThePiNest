@@ -11,4 +11,4 @@ port = 9002
 
 [home_page]
 name = "Apps"
-description = "See what else the Pi can do, and install it."
+description = "Open your apps, or install another one."

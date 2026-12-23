@@ -36,6 +36,14 @@ works() {
   ok "$1: internet names work"      test -n "$(answer debian.org)"
   ok "$1: an ad name is blocked"    is "$(answer ad.doubleclick.net)" 0.0.0.0
   ok "$1: home page"                page "$domain" /
+  if [ -e /opt/pinest/base/web/dist/gone.js ]; then      # not in 0.3.0 and before
+    ok "$1: browsers ask for the newest page" bash -c "curl -sI --resolve $domain:80:127.0.0.1 http://$domain/ | grep -qi '^cache-control: no-cache'"
+    ok "$1: a page from before an update loads itself again" bash -c "curl -s --resolve $domain:80:127.0.0.1 http://$domain/assets/index-gone.js | grep -q location.reload"
+  fi
+  if [ -e /opt/pinest/base/web/dist/gone.js ]; then
+    ok "$1: its fonts and programs are kept" bash -c "curl -sI --resolve $domain:80:127.0.0.1 http://$domain/assets/geist-latin-wght-normal.woff2 | grep -qi '^cache-control: max-age=31536000'"
+    ok "$1: but not the answer for one that's gone" bash -c "curl -sI --resolve $domain:80:127.0.0.1 http://$domain/assets/index-gone.js | grep -qi '^cache-control: no-cache'"
+  fi
   ok "$1: its licenses"             page "$domain" /licenses.md
   ok "$1: home page list"           page "$domain" /api/services
   ok "$1: dashboard"                dashboard_answers

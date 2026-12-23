@@ -1,13 +1,16 @@
 /* Light, or dark when someone chose that with the button at the top. */
-:root { color-scheme: light; --page: #faf9f5; --text: #141413; --quiet: #5e5d59; --line: rgb(20 20 19 / 0.2); --field: #ffffff; }
-:root[data-pinest-theme="dark"] { color-scheme: dark; --page: #141413; --text: #faf9f5; --quiet: #b0aea5; --line: rgb(250 249 245 / 0.2); --field: #262624; }
+:root { color-scheme: light; --page: #faf9f5; --text: #141413; --quiet: #5e5d59; --line: rgb(20 20 19 / 0.2); --field: #ffffff; --soft: #f0ede5; --edge: rgb(20 12 8 / 0.24); }
+:root[data-pinest-theme="dark"] { color-scheme: dark; --page: #141413; --text: #faf9f5; --quiet: #b0aea5; --line: rgb(250 249 245 / 0.2); --field: #262624; --soft: #282724; --edge: rgb(0 0 0 / 0.55); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
 main { max-width: 640px; margin: 0 auto; padding: 48px 16px; }
 h1 { margin: 0 0 32px; font: 500 40px/1.1 Georgia, serif; }
 label { display: block; margin-bottom: 8px; font-weight: 500; }
-input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
-button { height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; font: 500 14px system-ui, sans-serif; cursor: pointer; }
+input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
+input:focus { outline: none; border-color: var(--text); }
+button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: var(--soft); box-shadow: 0 1.5px 1.5px var(--edge); color: inherit; font: 500 14px system-ui, sans-serif; cursor: pointer; }
+button:focus-visible { outline: none; filter: brightness(0.86); }
+:root[data-pinest-theme="dark"] button:focus-visible { filter: brightness(1.3); }
 .row, li { display: flex; align-items: center; gap: 8px; }
 #message { min-height: 24px; color: var(--quiet); }
 ul { margin: 0; padding: 0; list-style: none; }

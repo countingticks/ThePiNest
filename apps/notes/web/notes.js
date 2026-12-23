@@ -56,7 +56,7 @@ function draw() {
 function show(what) {
   open = what
   draw()
-  list.querySelector("textarea, button.main")?.focus()
+  list.querySelector("button.main")?.focus()
 }
 
 function close() {

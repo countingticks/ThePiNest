@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { ask, type Item } from "@/api";
 
-const button = "h-10 cursor-pointer rounded-lg border border-line px-4 text-sm font-medium";
+const button = "h-11 cursor-pointer rounded-full bg-soft px-5 text-sm font-medium shadow-sm outline-none focus-visible:brightness-90";
 
 export default function App() {
   const [items, setItems] = useState<Item[]>();
@@ -48,7 +48,7 @@ export default function App() {
             maxLength={200}
             autoComplete="off"
             required
-            className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-field px-3"
+            className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-field px-3 outline-none focus:border-ink"
           />
           <button className={button}>Add</button>
         </div>

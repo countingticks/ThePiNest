@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefOb
 import { ApiError, post } from "@/api";
 import { streetOf } from "@/apps/street";
 import type { App, Installed, Store, Work } from "@/apps/types";
+import { Fade } from "@/components/Moves";
 import { ErrorLine, Field, Page, PageButtons, PageText } from "@/components/Page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogButtons, DialogText, DialogTitle } from "@/components/ui/dialog";
+import { typeAgain } from "@/lib/utils";
 import { Link, SIGN_IN } from "@/nav";
 
 type Start = (work: Work) => void;
@@ -17,7 +19,7 @@ function useAsk(app: App, onStarted: Start, onSignedOut: () => void) {
   const [problem, setProblem] = useState<Problem | null>(null);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (problem?.address) field.current?.select();
+    if (problem?.address) typeAgain(field.current);
   }, [problem]);
 
   const ask = async (what: "install" | "move" | "remove", more: { address: string } | { data: boolean }) => {
@@ -73,10 +75,12 @@ function AddressField({ app, store, problem, disabled, field }: {
 
 /** Something about an installed app, and what changes it. */
 const Row = ({ name, value, children }: { name: string; value: string; children?: ReactNode }) => (
-  <div className="flex min-h-19 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 not-first:border-t">
+  <div data-row className="flex min-h-19 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 not-first:border-t">
     <div className="min-w-0">
       <p className="text-[15px] leading-[21px] text-muted-foreground">{name}</p>
-      <p className="text-[17px] leading-[25px] wrap-anywhere">{value}</p>
+      <Fade as="p" value={value} className="text-[17px] leading-[25px] wrap-anywhere">
+        {value}
+      </Fade>
     </div>
     {children}
   </div>
@@ -133,7 +137,7 @@ function Move({ app, store, onStarted, onSignedOut, close }: Props<Installed> & 
       <DialogText>What’s saved in {app.name} stays.</DialogText>
       <AddressField app={app} store={store} problem={problem} disabled={busy} field={field} />
       <DialogButtons>
-        <Button type="button" variant="outline" onClick={close}>
+        <Button type="button" variant="soft" onClick={close}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>
@@ -151,7 +155,7 @@ function Remove({ app, onStarted, onSignedOut, close, cancel }: Props<Installed>
     <>
       <DialogTitle>Remove {app.name}?</DialogTitle>
       <DialogText>
-        {data ? "Everything saved in it is deleted for good." : "What’s saved in it stays, for when you install it again."}
+        <Fade value={data}>{data ? "Everything saved in it is deleted for good." : "What’s saved in it stays, for when you install it again."}</Fade>
       </DialogText>
       <label className="mt-4.5 flex min-h-11 items-center gap-3 text-base">
         <input type="checkbox" checked={data} onChange={(e) => setData(e.target.checked)} className="size-5.5 shrink-0 accent-foreground" />
@@ -159,11 +163,11 @@ function Remove({ app, onStarted, onSignedOut, close, cancel }: Props<Installed>
       </label>
       {problem && <ErrorLine>{problem.text}</ErrorLine>}
       <DialogButtons>
-        <Button ref={cancel} variant="outline" onClick={close}>
+        <Button ref={cancel} variant="soft" onClick={close}>
           Cancel
         </Button>
         <Button variant={data ? "danger" : "solid"} disabled={busy} onClick={() => ask("remove", { data })}>
-          {data ? "Remove and delete" : "Remove"}
+          <Fade value={data}>{data ? "Remove and delete" : "Remove"}</Fade>
         </Button>
       </DialogButtons>
     </>
@@ -193,7 +197,7 @@ export function InstalledApp(props: Props<Installed>) {
       <PageText>{app.description}</PageText>
       <div className="mt-3.5">
         <Row name="Address" value={`${app.address}.${store.domain}`}>
-          <Button variant="outline" disabled={working} onClick={() => setDialog("move")}>
+          <Button variant="soft" disabled={working} onClick={() => setDialog("move")}>
             Change
           </Button>
         </Row>
@@ -206,8 +210,8 @@ export function InstalledApp(props: Props<Installed>) {
         </Row>
       </div>
       {problem && !dialog && <ErrorLine>{problem.text}</ErrorLine>}
-      <div className="mt-3.5 flex flex-col gap-2.5">
-        <a href={app.url} className={buttonVariants({ variant: app.available ? "outline" : "solid" })}>
+      <div data-row className="mt-3.5 flex flex-col gap-2.5">
+        <a href={app.url} className={buttonVariants({ variant: app.available ? "soft" : "solid" })}>
           Open {app.name}
         </a>
         <Button variant="remove" disabled={working} onClick={() => setDialog("remove")}>

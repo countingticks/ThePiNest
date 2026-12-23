@@ -1,5 +1,5 @@
 import { get, isFromBefore, poll } from "@/api";
-import { AccountProvider, session as known } from "@/components/account";
+import { AccountProvider, heard, session as known } from "@/components/account";
 import { LOST, type Scene } from "@/components/Drawing";
 import { LINK, Overview } from "@/components/Landscape";
 import { clock } from "@/dashboard/format";
@@ -9,15 +9,19 @@ import { usePoll } from "@/home/usePoll";
 import { DASHBOARD, Link, useTitle } from "@/nav";
 
 const REFRESH_MS = 10_000;
-const getSession = () => poll<{ signedIn: boolean }>("/api/dashboard/session");
+const getSession = async () => {
+  const answer = await poll<{ signedIn: boolean }>("/api/dashboard/session");
+  heard(answer.signedIn);
+  return answer;
+};
 const getServices = () => get<ServicesResponse>("/api/services");
 
 const list = new Intl.ListFormat("en-GB");
 
 export function Home() {
   useTitle("Home");
-  const session = usePoll(getSession, REFRESH_MS, (kept) => ({ signedIn: known.signedIn ?? kept.signedIn }));
-  const { data, at, error } = usePoll(getServices, REFRESH_MS);
+  const session = usePoll("session", getSession, REFRESH_MS, (kept) => ({ signedIn: known.signedIn ?? kept.signedIn }));
+  const { data, at, error } = usePoll("services", getServices, REFRESH_MS);
   // Without the dashboard, Caddy knows nothing about sessions and the apps page isn't there either.
   const alone = isFromBefore(session.error);
   const services = data?.services;

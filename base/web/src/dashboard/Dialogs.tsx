@@ -40,7 +40,7 @@ function Confirm({ title, text, button, danger, run, onSignedOut, close }: {
       <DialogText>{text}</DialogText>
       {failed && <ErrorLine>That didn’t get through to the Pi. Try again.</ErrorLine>}
       <DialogButtons>
-        <Button variant="outline" onClick={close}>
+        <Button variant="soft" onClick={close}>
           Cancel
         </Button>
         <Button variant={danger ? "danger" : "solid"} disabled={busy} onClick={confirm}>

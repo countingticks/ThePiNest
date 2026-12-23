@@ -340,7 +340,7 @@ def install_app(installer, what, address=None, sure=False):
     if not sure and not asker().yes("Install it?", True, label="Install", answers=("Install", "Stop")):
         raise setup.Stopped("Stopped. Nothing was changed.")
     work(installer, apps.in_words(lambda: change.install(files, address, came_from)), "Installing", installer.STEPS)
-    show(f"\nDone. {app.name} is at http://{address}.{settings.domain} and on your home page.")
+    show(f"\nDone. {app.name} is at http://{address}.{settings.domain} and on your apps page.")
     return 0
 
 

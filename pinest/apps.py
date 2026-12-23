@@ -164,14 +164,13 @@ def read_folder(folder):
 # ── What ThePiNest makes of it ─────────────────────────────────────────────
 
 def as_part(app, address):
-    """Like a part of the base, see parts.py."""
+    """Like a part of the base, see parts.py. Without a place on the home page, because apps are opened from the apps page."""
     door = f"{DOORS}/{app.id}.sock"
     web = {"subdomain": address, "door": door}
     if app.files:
         web |= {"files": app.files, "root": f"{CODE}/{app.id}/app"}
     return {"id": app.id, "name": app.name, "the": app.name, "unit": app.unit, "check": f"unix:{door}", "web": web,
-            "restart": app.restart or f"{app.name} is unavailable for a few seconds.",
-            "home_page": {"description": app.description}, "app": app}
+            "restart": app.restart or f"{app.name} is unavailable for a few seconds.", "app": app}
 
 
 # What an app can't do is in here, and only in here. tests/debian has an app that tries to get out, so change this together with it.

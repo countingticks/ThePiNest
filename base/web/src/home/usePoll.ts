@@ -1,26 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
+import { recall, remember } from "@/kept";
 
 const TRY_AGAIN_MS = 3000;
 
 /** The last good result of each question, for when its page is opened again. */
-const kept = new Map<unknown, { data: unknown; at: number }>();
+const kept = new Map<string, { data: unknown; at: number }>();
 
 /**
  * Asks now and every `everyMs`, keeping the last good result and when it came, also after the page is closed. `again` brings a kept one up to date.
- * `ask` has to be the same function every time.
+ * `ask` has to be the same function every time, and `name` is what its result is kept as.
  */
-export function usePoll<T>(ask: () => Promise<T>, everyMs: number, again?: (kept: T) => T) {
+export function usePoll<T>(name: string, ask: () => Promise<T>, everyMs: number, again?: (kept: T) => T) {
   const [{ data, at }, setResult] = useState(() => {
-    const last = kept.get(ask) as { data: T; at: number } | undefined;
+    const last = (kept.get(name) ?? recall(name)) as { data: T; at: number } | null;
     return last ? { data: again ? again(last.data) : last.data, at: last.at } : { data: null, at: 0 };
   });
   const [error, setError] = useState<unknown>(null);
 
   const keep = useCallback((next: T) => {
     const result = { data: next, at: Date.now() };
-    kept.set(ask, result);
+    kept.set(name, result);
+    remember(name, next);
     setResult(result);
-  }, [ask]);
+  }, [name]);
 
   useEffect(() => {
     let alive = true;

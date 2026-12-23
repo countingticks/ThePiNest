@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, post } from "@/api";
 import { AdminName, ErrorLine, Field, lockedText, Page, PageButtons, PageText } from "@/components/Page";
 import { Button } from "@/components/ui/button";
+import { typeAgain } from "@/lib/utils";
 
 /** The app leaves this page by itself once the status says someone is signed in. */
 export function Login({ expired, onSignedIn }: { expired?: boolean; onSignedIn: () => Promise<void> }) {
@@ -19,7 +20,8 @@ export function Login({ expired, onSignedIn }: { expired?: boolean; onSignedIn: 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const input = field.current!;
-    if (!input.value || busy) return input.focus();
+    if (busy) return;
+    if (!input.value) return setError({ text: "Type the password first", wrong: true });
     setBusy(true);
     try {
       await post("/api/dashboard/sign-in", { password: input.value });
@@ -32,7 +34,7 @@ export function Login({ expired, onSignedIn }: { expired?: boolean; onSignedIn: 
         setError({ text: lockedText(body.seconds), lockedUntil: Date.now() + (body.seconds ?? 300) * 1000 });
       } else if (code === 401) {
         setError({ text: "Wrong password", wrong: true });
-        input.select();
+        typeAgain(input);
       } else if (body.error === "setup") {
         setError({ text: "No admin password is set yet. On the Pi, run: sudo pinest password admin" });
       } else {
@@ -53,7 +55,6 @@ export function Login({ expired, onSignedIn }: { expired?: boolean; onSignedIn: 
           id="password"
           label="Password"
           autoComplete="current-password"
-          autoFocus
           disabled={!!lockedUntil}
           error={error?.wrong ? error.text : undefined}
         />

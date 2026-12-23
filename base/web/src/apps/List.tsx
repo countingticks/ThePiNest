@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { App, Installed, Store } from "@/apps/types";
 import { Mark } from "@/components/Drawing";
+import { Fade } from "@/components/Moves";
 import { Arrow, Dots } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,6 +12,7 @@ import { appPath, Link, SIGN_IN } from "@/nav";
 function Row({ app, text, home, url, children }: { app: App; text: string; home?: number; url?: string; children: ReactNode }) {
   return (
     <li
+      data-row
       className={cn(
         "relative -mx-7 flex min-h-19 items-center gap-4 px-7 py-3.5 phone:-mx-5 phone:gap-2.5 phone:px-5",
         "not-first:before:absolute not-first:before:inset-x-7 not-first:before:top-0 not-first:before:border-t phone:not-first:before:inset-x-5",
@@ -28,7 +30,9 @@ function Row({ app, text, home, url, children }: { app: App; text: string; home?
             app.name
           )}
         </p>
-        <p className="text-[15px] leading-[22px] wrap-anywhere text-muted-foreground">{text}</p>
+        <Fade as="p" value={text} className="text-[15px] leading-[22px] wrap-anywhere text-muted-foreground">
+          {text}
+        </Fade>
       </div>
       <div className="flex items-center gap-4.5 phone:gap-1">{children}</div>
     </li>
@@ -47,12 +51,7 @@ function InstalledRow({ app, home, signedIn, offline }: { app: Installed; home: 
           <Link
             {...manage}
             aria-label={`${app.available ? "Update" : "Manage"} ${app.name}`}
-            className={cn(
-              "relative phone:hidden",
-              app.available
-                ? buttonVariants()
-                : "inline-flex min-h-11 items-center text-[15px] font-medium underline decoration-1 underline-offset-4 transition-opacity hover:opacity-80",
-            )}
+            className={cn(buttonVariants({ variant: app.available ? "solid" : "soft" }), "relative phone:hidden")}
           >
             {app.available ? "Update" : "Manage"}
           </Link>
@@ -67,14 +66,14 @@ function InstalledRow({ app, home, signedIn, offline }: { app: Installed; home: 
 }
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="not-first:mt-3.5 not-first:border-t not-first:pt-5.5">
+  <section data-row aria-label={title} className="not-first:mt-3.5 not-first:border-t not-first:pt-5.5">
     <h2 className="mb-1 font-serif text-[22px] leading-[30px] font-medium">{title}</h2>
     {children}
   </section>
 );
 
 const Line = ({ children }: { children: ReactNode }) => (
-  <p className="pt-3 pb-3.5 text-base leading-[25px] text-pretty text-muted-foreground">{children}</p>
+  <p data-row className="pt-3 pb-3.5 text-base leading-[25px] text-pretty text-muted-foreground">{children}</p>
 );
 
 const Loading = () => (
@@ -115,7 +114,7 @@ export function List({ store, offline }: { store: Store | null; offline: boolean
             {listed.map((app) => (
               <Row key={app.id} app={app} text={app.description}>
                 {!offline && (
-                  <Link href={appPath(app.id)} aria-label={`Install ${app.name}`} className={cn(buttonVariants({ variant: "outline" }), "phone:px-[15px]")}>
+                  <Link href={appPath(app.id)} aria-label={`Install ${app.name}`} className={cn(buttonVariants({ variant: "soft" }), "phone:px-[15px]")}>
                     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="-ml-1">
                       <path d="M7 2v10M2 7h10" />
                     </svg>

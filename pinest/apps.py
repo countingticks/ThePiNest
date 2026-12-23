@@ -313,6 +313,14 @@ def unit_files(app, address, domain):
             f"{SYSTEMD}/pinest-door-{app.id}.service": BEHIND_THE_DOOR.format(**values), f"{SYSTEMD}/{SLICE}": ALL_TOGETHER}
 
 
+def with_bar(page):
+    """The app's index.html with ThePiNest's bar, see bar.js. Right at the start of <head>, so that it's there before the app draws anything."""
+    line = '<script src="/.pinest/bar.js"></script>'
+    begin = re.search(r"<head(\s[^>]*)?>", page, re.I) or re.search(r"<html(\s[^>]*)?>", page, re.I) or re.search(r"<!doctype[^>]*>", page, re.I)
+    at = begin.end() if begin else 0
+    return page[:at] + line + page[at:]
+
+
 def units_in(files):
     """The app units among these paths."""
     return sorted(Path(p).name for p in files if re.fullmatch(rf"{SYSTEMD}/pinest-(app|door)-[a-z0-9-]+\.(service|socket)", p))

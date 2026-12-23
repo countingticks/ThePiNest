@@ -5,6 +5,8 @@ import re
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
+from .parts import ROOT
+
 RELEASE = PurePosixPath("/opt/pinest")             # the release, with the same folders as the repository
 GENERATED = PurePosixPath("/etc/pinest/generated")
 PASSWORDS = "/etc/pinest/dashboard"                # the dashboard's two passwords
@@ -37,6 +39,8 @@ def generate(settings, parts):
         DASHBOARD_ORIGINS=f"http://{settings.domain}",
         DASHBOARD_CONFIG=PASSWORDS,
         WATCHDOG_STATE="/run/pinest-watchdog/state.json")
+    if any("door" in p.get("web", {}) for p in parts):
+        files[f"{GENERATED}/bar.js"] = bar(settings.domain, settings.dashboard)
     files["/etc/polkit-1/rules.d/50-pinest.rules"] = restart_rules(parts, settings.dashboard)
     if settings.dashboard:
         files[f"{GENERATED}/apps.json"] = _json({"domain": settings.domain, "apps": [{"id": a.id, "address": a.address} for a in settings.apps]})
@@ -102,6 +106,37 @@ APP = """\
 """
 
 
+# Over the pages of every app: the way back to ThePiNest. No file of an app can have an address that begins with a dot. An app's own index.html has
+# the bar in it only in this copy, see with_bar in apps.py. Until that's there, the app's page is shown without it.
+BAR = f"""\
+	handle /.pinest/bar.js {{
+		root * {GENERATED}
+		rewrite * /bar.js
+		header Cache-Control no-cache
+		file_server
+	}}
+	handle /.pinest/font.woff2 {{
+		root * {RELEASE}/base/web/dist/assets
+		rewrite * /geist-latin-wght-normal.woff2
+		file_server
+	}}
+	handle /.pinest/* {{
+		respond 404
+	}}
+"""
+
+
+def bar(domain, dashboard):
+    pages = [("Home", ""), *([("Apps", "/apps"), ("Dashboard", "/dashboard")] if dashboard else [])]
+    links = json.dumps([[name, f"http://{domain}{path or '/'}"] for name, path in pages])
+    return f"// {NOTE}\n" + (ROOT / "base/web/bar.js").read_text(encoding="utf-8").replace("const pages = [];", f"const pages = {links};")
+
+
+def bar_copy(name):
+    """The folder with the copy of an app's index.html that has the bar."""
+    return f"{GENERATED}/apps/{name}"
+
+
 def caddy_site(settings, part):
     web = part["web"]
     if web.get("path") == "/":
@@ -110,7 +145,7 @@ def caddy_site(settings, part):
         return old_address(settings, part)
     # An app has a door instead of a port, see apps.py.
     program = f"unix/{web['door']}" if "door" in web else f"localhost:{web['port']}"
-    body = APP if "door" in web else ""
+    body = APP + BAR if "door" in web else ""
     if "files" in web:
         body += f"""\
 	handle /api/* {{
@@ -119,9 +154,21 @@ def caddy_site(settings, part):
 	handle {{
 		root * {web['root']}/{web['files']}
 		try_files {{path}} /index.html
+		@bar {{
+			path / /index.html
+			file {{
+				root {bar_copy(part['id'])}
+				try_files /index.html
+			}}
+		}}
+		file_server @bar {{
+			root {bar_copy(part['id'])}
+		}}
 		file_server
 	}}
 """
+    elif "door" in web:
+        body += f"\thandle {{\n\t\treverse_proxy {program}\n\t}}\n"
     else:
         if web.get("start", "/") != "/":
             body += f"\tredir / {web['start']}\n"

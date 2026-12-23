@@ -18,7 +18,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 | `tools/` | `package.sh` makes the release download, `build_apps.py` builds their pages in a closed container, `package_apps.py` packs the apps and makes the list of them, `licenses.mjs` collects the licenses of what's in the pages |
 | `.github/workflows` | The same checks on GitHub for every push, the release, and publishing the apps |
 | `base/home`, `base/dashboard`, `base/apps` | `server/` is a Python API on localhost, each with its own user and rights |
-| `base/web` | Their three pages, in one project: `src/home`, `src/dashboard` and `src/apps`. They share one address, and with it the sign-in. `src/components` has what they look like: `Landscape.tsx` is the top of every page with its menu, `Drawing.tsx` the house and what it can say, `Page.tsx` a page with one card, and the colours are in `index.css` |
+| `base/web` | Their three pages, in one project: `src/home`, `src/dashboard` and `src/apps`. They share one address, and with it the sign-in. `src/components` has what they look like: `Landscape.tsx` is the top of every page with its menu, `Drawing.tsx` the house and what it can say, `Page.tsx` a page with one card, and the colours are in `index.css`. `bar.js` is the bar over every app |
 | `base/unbound`, `base/pihole`, `base/caddy` | What `pinest` needs to know about them |
 | `base/system` | Settings of the Pi itself. Done by `install.py` |
 
@@ -121,6 +121,8 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
   Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.
 - Code from an app or its packages only runs in its box, or in the container of `build_apps.py`. Never in a job that may write to the repository.
+- The bar over apps is `base/web/bar.js`. It runs inside pages that nobody here wrote, so it leaves no names behind, asks for nothing, and only has links. An app could take it out or change it,
+  so nothing may ever depend on it. The app's own files stay as they are: Caddy serves a copy of its `index.html` with one line more.
 - Whatever goes wrong with an app is a note. It never stops `apply`, an update or the base.
 - Settings come from `pinest.toml` and nowhere else. Generated files are never edited by hand.
 - Python uses the standard library only. Don't add dependencies without asking.

@@ -101,6 +101,9 @@ class TryTest(FolderTest):
     def test_like_on_the_pi(self):
         status, headers, page = self.ask("GET", "/")
         self.assertEqual((status, b"<h1>Todo</h1>" in page), (200, True))
+        self.assertIn(b'<script src="/.pinest/bar.js"></script>', page)
+        self.assertIn(b"http://home.internal/apps", self.ask("GET", "/.pinest/bar.js")[2])
+        self.assertEqual(self.ask("GET", "/.pinest/else")[0], 404)
         self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(self.ask("GET", "/app.js")[1]["Content-Type"], "text/javascript")

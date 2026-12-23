@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import apps, store
 from .apps import AppError
-from .generate import APP
+from .generate import APP, bar
 from .parts import ROOT
 from .settings import APP_ID
 
@@ -154,6 +154,8 @@ def handler(folder, app, program):
         began = False
 
         def handle_any(self):
+            if self.path.startswith("/.pinest/"):
+                return self.send_bar()
             if page and not self.path.startswith("/api/"):
                 return self.send_file()
             length = self.headers.get("Content-Length") or "0"
@@ -182,8 +184,23 @@ def handler(folder, app, program):
             if not path.is_relative_to(page) or not path.is_file():
                 path = page / "index.html"
             data = path.read_bytes()
+            if path == page / "index.html":
+                data = apps.with_bar(data.decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape")
             kind = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8"}.get(
                 path.suffix) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            self.send(kind, data)
+
+        def send_bar(self):
+            """The way back to ThePiNest, as over every app on the Pi. Its font only when ThePiNest's own pages were built here."""
+            font = ROOT / "base/web/dist/assets/geist-latin-wght-normal.woff2"
+            if self.path == "/.pinest/bar.js":
+                self.send("text/javascript", bar("home.internal", True).encode())
+            elif self.path == "/.pinest/font.woff2" and font.is_file():
+                self.send("font/woff2", font.read_bytes())
+            else:
+                self.start(404, [("Content-Length", "0")])
+
+        def send(self, kind, data):
             self.start(200, [("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-store")])
             if self.command != "HEAD":
                 self.wfile.write(data)

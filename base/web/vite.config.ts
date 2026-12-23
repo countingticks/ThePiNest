@@ -12,6 +12,12 @@ const dashboard = "http://127.0.0.1:9001";
 export default defineConfig({
   plugins: [react(), tailwindcss(), licenses()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  // The bar over apps uses this font too, so it needs a name that stays the same.
+  build: {
+    rollupOptions: {
+      output: { assetFileNames: ({ names }) => (names.includes("geist-latin-wght-normal.woff2") ? "assets/[name][extname]" : "assets/[name]-[hash][extname]") },
+    },
+  },
   server: {
     port: 5174,
     strictPort: true,

@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 from . import VERSION, apps
 from . import dns as dns_client
-from .generate import PASSWORDS, PROVIDERS, STORE_UNIT, STORE_USER, UPDATE_UNIT, USER, generate, host, pihole_settings, web_address
+from .generate import PASSWORDS, PROVIDERS, STORE_UNIT, STORE_USER, UPDATE_UNIT, USER, bar_copy, generate, host, pihole_settings, web_address
 from .machine import CommandError, InstallError, failure
 from .parts import ROOT, base_parts
 from .settings import BLOCKLISTS
@@ -122,6 +122,9 @@ class Installer:
         files = {path: source.read_text(encoding="utf-8") for path, source in sources.items()}
         for app, address in self.apps:
             files |= apps.unit_files(app, address, self.settings.domain)
+            page = self.m.read(f"{apps.CODE}/{app.id}/app/{app.files}/index.html") if app.files else None
+            if page is not None:
+                files[f"{bar_copy(app.id)}/index.html"] = apps.with_bar(page)
         return files
 
     # ── Questions about the system ────────────────────────────────────────

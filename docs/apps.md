@@ -95,6 +95,17 @@ It runs with Debian's Python 3.13 and only the standard library, and gets three 
 - Accept changes only when the `Origin` header is your `ADDRESS`. Otherwise other pages could make them in someone's browser.
 - A new version gets the data of the one before. If it doesn't start, the old version comes back with its data as it was.
 
+## The bar at the top
+
+ThePiNest puts a bar with links to Home, Apps and Dashboard over your page, so nobody gets stuck in an app. It's there by itself, also with `try`, and your files stay as they are.
+It scrolls away with the page and doesn't mix with your styles. With `npm run dev` it isn't shown.
+
+- **A page that fills the window** should leave room for it: `height: calc(100dvh - var(--pinest-bar, 0px))`.
+- **Something that stays at the top** works with `position: sticky`. With `fixed` it would cover the bar.
+- **Other pages than `index.html`**, and apps whose program makes the pages itself, need this line in their `<head>`: `<script src="/.pinest/bar.js"></script>`
+
+Addresses that begin with `/.pinest/` belong to ThePiNest and never reach your program.
+
 ## What an app can't do
 
 Every app runs in a closed box, whoever wrote it. This isn't something you can turn off or ask for:

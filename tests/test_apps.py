@@ -75,6 +75,13 @@ class AppFilesTest(unittest.TestCase):
             self.assertIn(line, text.splitlines())
         self.assertIn("ADDRESS=http://lists.nest.example.com ", text)
 
+    def test_the_bar_goes_into_every_page(self):
+        line = '<script src="/.pinest/bar.js"></script>'
+        for page, begin in (("<!doctype html><html><head lang='en'><title>x", "<!doctype html><html><head lang='en'>"), ("<!DOCTYPE html>\n<p>x", "<!DOCTYPE html>"),
+                            ("<html lang=en><header>x", "<html lang=en>"), ("<p>x", ""), ("", "")):
+            with self.subTest(page):
+                self.assertEqual(apps.with_bar(page), begin + line + page[len(begin):])
+
     def test_apps_in_the_repository(self):
         found = {}
         for folder in sorted(p for p in (ROOT / "apps").iterdir() if p.is_dir()):
@@ -211,6 +218,19 @@ class InstallAppTest(AppPiTest):
         self.changer().remove("todo", data=True)
         self.assertNotIn("pinest-app-todo", self.pi.users)
         self.assertEqual({p: c for p, c in self.pi.snapshot().items() if "state.json" not in p}, before)
+
+    def test_the_way_back_to_thepinest(self):
+        with_page = {"toml": TOML + '[web]\nfiles = "web"\n', "web/index.html": b"<!doctype html><head><title>\xff</title>"}
+        self.install(**with_page)
+        self.tidy()
+        copy = "/etc/pinest/generated/apps/todo/index.html"
+        self.assertIn('<head><script src="/.pinest/bar.js"></script><title>', self.pi.read(copy))
+        self.assertEqual(self.pi.path(f"{CODE}/todo/app/web/index.html").read_bytes(), with_page["web/index.html"], "the app itself stays as it is")
+        self.assertIn('["Apps", "http://nest.example.com/apps"]', self.pi.read("/etc/pinest/generated/bar.js"))
+        self.assertIn(f"root {copy.rsplit('/', 1)[0]}\n", self.pi.read("/etc/caddy/pinest/todo.caddy"))
+        self.changer().remove("todo", data=True)
+        self.assertIsNone(self.pi.read(copy))
+        self.assertIsNone(self.pi.read("/etc/pinest/generated/bar.js"))
 
     def test_a_newer_version_and_going_back(self):
         self.install()

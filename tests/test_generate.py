@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from pinest.generate import generate
+from pinest.generate import bar, generate
 from pinest.parts import BASE, ROOT, PartError, base_parts, load_part
 from pinest.settings import Link, Settings
 
@@ -100,6 +100,11 @@ class GenerateTest(unittest.TestCase):
         self.assertNotIn("/etc/unbound/unbound.conf.d/pinest.conf", made)
         self.assertEqual(json.loads(made["/etc/pinest/generated/pihole.json"])["dns.upstreams"], ["1.1.1.1", "1.0.0.1"])
         self.assertNotIn("unbound", str(self.lists(made)) + made["/etc/polkit-1/rules.d/50-pinest.rules"])
+
+    def test_the_bar_only_leads_to_pages_that_are_there(self):
+        self.assertEqual(bar("a.b", False).count("http://"), 1)
+        self.assertEqual(bar("a.b", True).count("http://a.b/"), 3)
+        self.assertIn('  const pages = [["Home", "http://a.b/"]];\n', bar("a.b", False))
 
     def test_without_the_dashboard(self):
         made = files(replace(OTHER, dashboard=False))

@@ -9,7 +9,7 @@ BASE = ("pihole", "unbound", "home", "caddy", "dashboard", "apps")   # folders i
 
 ALLOWED = {
     "": {"id", "name", "the", "unit", "port", "check", "restart", "web", "home_page"},
-    "web": {"subdomain", "path", "port", "start"},
+    "web": {"subdomain", "path", "port", "start", "bar"},
     "home_page": {"name", "description", "check"},
 }
 
@@ -47,6 +47,7 @@ def load_part(folder):
             need(re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", web.get("subdomain", "?")), "web.subdomain is missing or not a name")
         need(type(web.get("port")) is int and 0 < web["port"] < 65536, "web.port is missing or not a port")
         need(re.fullmatch(r"/[A-Za-z0-9/_-]*", web.get("start", "/")), "web.start must be a path")
+        need("bar" not in web or ("subdomain" in web and re.fullmatch(r"(/[A-Za-z0-9_-]+)+\.js", web["bar"])), "web.bar must be the path of a script, with a subdomain")
     if "port" in part:
         need(type(part["port"]) is int and 0 < part["port"] < 65536, "port isn't a port")
     if "home_page" in part:

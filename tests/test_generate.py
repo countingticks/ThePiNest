@@ -103,8 +103,24 @@ class GenerateTest(unittest.TestCase):
 
     def test_the_bar_only_leads_to_pages_that_are_there(self):
         self.assertEqual(bar("a.b", False).count("http://"), 1)
-        self.assertEqual(bar("a.b", True).count("http://a.b/"), 3)
+        self.assertEqual(bar("a.b", True).count("http://a.b/"), 2)
         self.assertIn('  const pages = [["Home", "http://a.b/"]];\n', bar("a.b", False))
+
+    def test_the_bar_over_pihole(self):
+        made = files()
+        site = made["/etc/caddy/pinest/pihole.caddy"]
+        self.assertIn("/etc/pinest/generated/bar.js", made)
+        self.assertIn("path /admin/scripts/js/utils.js\n", site)
+        self.assertIn("reverse_proxy localhost:8081\n", site)
+        self.assertNotIn("Content-Security-Policy", site, "Pi-hole's own rules stay")
+        self.assertTrue((ROOT / "base/web/bar-part.js").is_file())
+
+    def test_the_script_for_the_bar_is_only_a_path(self):
+        part = GAME.replace("port = 25565\n", "") + '[web]\nsubdomain = "game"\nport = 9100\nbar = "%s"\n'
+        self.assertEqual(app(part % "/js/all.js")["web"]["bar"], "/js/all.js")
+        for wrong in ("js/all.js", "/js/all.js }", "/js/", "/../all.js"):
+            with self.subTest(wrong), self.assertRaises(PartError):
+                app(part % wrong)
 
     def test_without_the_dashboard(self):
         made = files(replace(OTHER, dashboard=False))

@@ -50,6 +50,15 @@ works() {
   [ ! -d /opt/pinest/base/apps ] || ok "$1: apps page"  apps_answer
   [ ! -d /opt/pinest/base/web ] || old_addresses "$1"
   ok "$1: Pi-hole page"             page "pihole.$domain" /admin/login
+  if [ -e /opt/pinest/base/web/bar-part.js ]; then      # not in 0.3.1 and before
+    script=/admin/scripts/js/utils.js at="pihole.$domain:80:127.0.0.1"
+    # The first one is about Pi-hole itself: a new version that doesn't load this script any more has no bar.
+    ok "$1: Pi-hole's page loads the script that brings the bar" bash -c "curl -s --resolve $at http://pihole.$domain/admin/login | grep -q '$script'"
+    ok "$1: which brings the bar"   bash -c "curl -s --resolve $at 'http://pihole.$domain$script?v=1' | grep -q /.pinest/bar.js"
+    ok "$1: and Pi-hole's own, unchanged" bash -c "curl -s --resolve $at 'http://pihole.$domain$script?v=1&pinest=1' | cmp - /var/www/html$script"
+    ok "$1: the bar is there"       page "pihole.$domain" /.pinest/bar.js
+    ok "$1: Pi-hole's rules for its pages are its own" bash -c "diff <(curl -sI --resolve $at http://pihole.$domain/admin/login | grep -i ^content-sec) <(curl -sI http://127.0.0.1:8081/admin/login | grep -i ^content-sec)"
+  fi
   ok "$1: nothing left to do"       nothing_to_do
 }
 

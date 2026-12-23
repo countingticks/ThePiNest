@@ -9,6 +9,7 @@ restart = "Ad blocking and DNS stop for a few seconds. Devices may use the backu
 subdomain = "pihole"
 port = 8081
 start = "/admin/"
+bar = "/admin/scripts/js/utils.js"
 
 [home_page]
 description = "Blocks ads and trackers for every device."

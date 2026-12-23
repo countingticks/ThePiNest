@@ -230,7 +230,6 @@ class InstallAppTest(AppPiTest):
         self.assertIn(f"root {copy.rsplit('/', 1)[0]}\n", self.pi.read("/etc/caddy/pinest/todo.caddy"))
         self.changer().remove("todo", data=True)
         self.assertIsNone(self.pi.read(copy))
-        self.assertIsNone(self.pi.read("/etc/pinest/generated/bar.js"))
 
     def test_a_newer_version_and_going_back(self):
         self.install()

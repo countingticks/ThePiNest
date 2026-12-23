@@ -140,7 +140,7 @@ install notes || cat out.txt
 ok "notes: its page" bash -c "[ -n \"\$(curl -s --resolve notes.$domain:80:127.0.0.1 http://notes.$domain/ | grep '<h1>Notes')\" ]"
 ok "notes: with the way back to ThePiNest" bash -c "curl -s --resolve notes.$domain:80:127.0.0.1 http://notes.$domain/ | grep -q '<head><script src=./.pinest/bar.js.>'"
 ok "notes: on every address of its page" bash -c "curl -s --resolve notes.$domain:80:127.0.0.1 http://notes.$domain/some/page | grep -q '/.pinest/bar.js'"
-ok "notes: which leads home" bash -c "curl -s --resolve notes.$domain:80:127.0.0.1 http://notes.$domain/.pinest/bar.js | grep -q '\"http://$domain/dashboard\"'"
+ok "notes: which leads back to the apps page" bash -c "curl -s --resolve notes.$domain:80:127.0.0.1 http://notes.$domain/.pinest/bar.js | grep -q '\"http://$domain/apps\"'"
 ok "notes: in its font" is "$(at notes /.pinest/font.woff2 -o /dev/null -w '%{http_code}')" 200
 ok "notes: and nothing else is there" is "$(at notes /.pinest/apps.json -o /dev/null -w '%{http_code}')" 404
 ok "notes: writing one" is "$(at notes /api/notes -H "Origin: http://notes.$domain" -d '{"text": "Milk"}' -o /dev/null -w '%{http_code}')" 201

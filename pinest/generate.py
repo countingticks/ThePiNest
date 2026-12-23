@@ -39,7 +39,7 @@ def generate(settings, parts):
         DASHBOARD_ORIGINS=f"http://{settings.domain}",
         DASHBOARD_CONFIG=PASSWORDS,
         WATCHDOG_STATE="/run/pinest-watchdog/state.json")
-    if any("door" in p.get("web", {}) for p in parts):
+    if any({"door", "bar"} & set(p.get("web", {})) for p in parts):
         files[f"{GENERATED}/bar.js"] = bar(settings.domain, settings.dashboard)
     files["/etc/polkit-1/rules.d/50-pinest.rules"] = restart_rules(parts, settings.dashboard)
     if settings.dashboard:
@@ -127,8 +127,28 @@ BAR = f"""\
 """
 
 
+# The same over a part that makes its pages itself, such as Pi-hole. This Caddy can't change a page on its way, but it can answer for a script that every
+# page loads, see bar-part.js. The page and its rules stay as they are. When a new version has no such script any more, only the bar is gone.
+BAR_PART = """\
+	@bar {{
+		path {script}
+		not query pinest=1
+		file {{
+			root {root}
+			try_files /bar-part.js
+		}}
+	}}
+	handle @bar {{
+		root * {root}
+		rewrite * /bar-part.js
+		header Cache-Control no-cache
+		file_server
+	}}
+"""
+
+
 def bar(domain, dashboard):
-    pages = [("Home", ""), *([("Apps", "/apps"), ("Dashboard", "/dashboard")] if dashboard else [])]
+    pages = [("Home", ""), *([("Apps", "/apps")] if dashboard else [])]
     links = json.dumps([[name, f"http://{domain}{path or '/'}"] for name, path in pages])
     return f"// {NOTE}\n" + (ROOT / "base/web/bar.js").read_text(encoding="utf-8").replace("const pages = [];", f"const pages = {links};")
 
@@ -147,6 +167,8 @@ def caddy_site(settings, part):
     # An app has a door instead of a port, see apps.py.
     program = f"unix/{web['door']}" if "door" in web else f"localhost:{web['port']}"
     body = APP + BAR if "door" in web else ""
+    if "bar" in web:
+        body = BAR + BAR_PART.format(script=web["bar"], root=f"{RELEASE}/base/web")
     if "files" in web:
         body += f"""\
 	handle /api/* {{

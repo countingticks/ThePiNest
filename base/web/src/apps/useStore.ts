@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { poll as ask } from "@/api";
+import { isFromBefore, poll as ask } from "@/api";
 import type { Store } from "@/apps/types";
 
 const POLL_MS = 5000;
@@ -41,8 +41,9 @@ export function useStore(onSessionEnded: () => void) {
         setOffline(false);
         quick = next.loading || next.work.state === "running";
         if (before?.signedIn && !next.signedIn) onSessionEnded();
-      } catch {
+      } catch (e) {
         if (!alive || mine !== latest) return;
+        if (isFromBefore(e)) return location.replace("/");
         // One missed answer happens on Wi-Fi. Two in a row mean something.
         if (++failures >= 2) setOffline(true);
       }

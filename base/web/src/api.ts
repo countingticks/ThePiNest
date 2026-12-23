@@ -7,6 +7,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The Pi answers, but doesn't know this page's question: a version before 0.3.0 is back there, whose pages had other addresses. */
+export const isFromBefore = (e: unknown) => e instanceof ApiError && e.code === 404;
+
 async function send<T>(url: string, init: RequestInit, timeout: number): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, signal: AbortSignal.timeout(timeout) });
   const body = await res.json().catch(() => ({}));

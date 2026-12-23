@@ -49,9 +49,10 @@ echo "=== Install ($part)"
 (cd "$(dirname "$archive")" && sha256sum -c "$(basename "$archive").sha256")
 tar -xzf "$archive"
 this="$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' thepinest/pinest/__init__.py)"
-if [ "$part" = first ]; then
+case "$part" in first) published=0.1.0 ;; second) published=0.2.0 ;; *) published= ;; esac
+if [ -n "$published" ]; then
   rm -r thepinest
-  curl -fsSL https://github.com/countingticks/ThePiNest/releases/download/v0.1.0/thepinest.tar.gz | tar -xz
+  curl -fsSL "https://github.com/countingticks/ThePiNest/releases/download/v$published/thepinest.tar.gz" | tar -xz
 fi
 real="$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' thepinest/pinest/__init__.py)"
 ./thepinest/install.sh < /dev/null
@@ -124,6 +125,27 @@ ok "it's finished" is "$(updating)" False
 ok "the version before is gone" bash -c "! ls -d /opt/pinest.*"
 ok "the update unit came with it" test -e /etc/systemd/system/pinest-update.service
 works updated
+
+elif [ "$part" = second ]; then      # its pages had addresses of their own, and a sign-in of their own
+printf 'only for this test' | DASHBOARD_CONFIG=/etc/pinest/dashboard DASHBOARD_GROUP=pinest python3 /opt/pinest/base/dashboard/server/passwords.py admin
+at_old() { curl -s --max-time 20 --resolve "dashboard.$domain:80:127.0.0.1" -H "Origin: http://dashboard.$domain" -H 'Content-Type: application/json' "http://dashboard.$domain/api/$1" "${@:2}"; }
+at_new() { curl -s --max-time 20 --resolve "$domain:80:127.0.0.1" -H "Origin: http://$domain" -H 'Content-Type: application/json' "http://$domain/api/$1" "${@:2}"; }
+password='{"password": "only for this test"}'
+ok "signing in to $real" bash -c "$(declare -f at_old); domain=$domain; at_old sign-in -c old.jar -d '$password' | grep -q true"
+in_old() { at_old status -b old.jar | grep -q '"signedIn": true'; }
+ok "signed in" in_old
+make_release 99.0.0 "" broken
+ok "one that doesn't work goes back to $real" bash -c "! pinest update --any-machine > out.txt && grep -q \"99.0.0 didn't work here, so $real is back and works as before\" out.txt"
+gone_back "$real"
+ok "still signed in there" in_old
+ok "and signing in again works" bash -c "$(declare -f at_old); domain=$domain; at_old sign-in -d '$password' | grep -q true"
+make_release 99.0.1
+ok "$real becomes 99.0.1" bash -c "pinest update --any-machine | grep -q 'Updated'"
+ok "it's the new version" version 99.0.1
+ok "it's finished" is "$(updating)" False
+works updated
+ok "the password stayed" bash -c "$(declare -f at_new); domain=$domain; at_new dashboard/sign-in -c new.jar -d '$password' | grep -q true"
+ok "and it counts for the apps page too" bash -c "$(declare -f at_new); domain=$domain; at_new apps -b new.jar | grep -q '\"signedIn\": true'"
 
 elif [ "$part" = button ]; then
 # systemd itself can't say --any-machine.

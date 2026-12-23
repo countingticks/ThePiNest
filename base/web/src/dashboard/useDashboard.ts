@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { poll as ask } from "@/api";
+import { isFromBefore, poll as ask } from "@/api";
 import type { Offline, Status } from "@/dashboard/types";
+import { UPDATE } from "@/nav";
 
 const POLL_MS = 5000;
 const POLL_BUSY_MS = 1500;
@@ -51,8 +52,14 @@ export function useDashboard(onSessionEnded: () => void) {
         setOffline(away ?? (next.stale ? "lost" : null));
         quick = !!away || updating(next) || next.services.some((s) => s.state === "restarting" || s.state === "starting");
         if (before?.signedIn && !next.signedIn) onSessionEnded();
-      } catch {
+      } catch (e) {
         if (!alive || mine !== latest) return;
+        if (isFromBefore(e)) {
+          // Its update page says why the new version didn't stay. Anything else begins at its home page.
+          if (location.pathname === UPDATE || (last.current && updating(last.current))) location.replace(`http://dashboard.${location.host}/admin/update`);
+          else location.replace("/");
+          return;
+        }
         const f = failures.current;
         f.count++;
         f.since ||= Date.now();

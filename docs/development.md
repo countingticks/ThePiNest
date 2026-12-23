@@ -91,6 +91,7 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - `state.json`, `added.json`, `update.json` and the dashboard's own files only get new fields. What's in them never changes its meaning.
 - Everything a version changes on the Pi goes through `Machine.manage` or a field that the version before already puts back.
 - The new pages can meet the API of the version before for a moment, so a new field in its answers may be missing.
+- A page can stay open while the version before comes back. A 404 for its question means that a version before 0.3.0 is there, and it goes to that one's address, see `isFromBefore` in `api.ts`.
 
 ## Rules
 

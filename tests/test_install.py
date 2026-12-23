@@ -127,7 +127,10 @@ class FakePi(Machine):
 
     def run_cp(self, *args):
         source, target = args[-2:]
-        shutil.copytree(source, target, dirs_exist_ok=True)
+        if Path(source).is_file():
+            shutil.copy2(source, target)
+        else:
+            shutil.copytree(source, target, dirs_exist_ok=True)
         return ""
 
     def run_install(self, *args):

@@ -14,12 +14,14 @@ export type Installed = App & {
   own: boolean;
   /** A newer version in the list. */
   available: string | null;
+  /** A part of the base that's always there: nobody can move or remove it. It has several versions, one for each of its parts. */
+  fixed?: boolean;
 };
 
 export type Work = {
   state: "idle" | "running" | "done" | "failed" | "interrupted";
   // These only when signed in.
-  do?: "install" | "move" | "remove";
+  do?: "install" | "move" | "remove" | "update";
   id?: string;
   name?: string | null;
   address?: string | null;

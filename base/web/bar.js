@@ -4,7 +4,7 @@
 (() => {
   const pages = [];
   const root = document.documentElement;
-  // Over Pi-hole, see bar-part.js. It's opened from the home page, and apps from the apps page, which is the last one here.
+  // Over Pi-hole, see bar-part.js.
   const part = "part" in (document.currentScript?.dataset ?? {});
   if (document.querySelector("pinest-bar")) return;
 
@@ -31,7 +31,8 @@
     @media print { :host { display: none !important; } }`;
   const nav = document.createElement("nav");
   nav.setAttribute("aria-label", "ThePiNest");
-  const [name, href] = part ? pages[0] : pages.at(-1);
+  // Where it was opened from: the apps page, or the home page when there's none.
+  const [name, href] = pages.at(-1);
   const link = document.createElement("a");
   link.href = href;
   link.setAttribute("aria-label", `Back to ${name}`);

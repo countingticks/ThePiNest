@@ -22,12 +22,12 @@ function useAsk(app: App, onStarted: Start, onSignedOut: () => void) {
     if (problem?.address) typeAgain(field.current);
   }, [problem]);
 
-  const ask = async (what: "install" | "move" | "remove", more: { address: string } | { data: boolean }) => {
+  const ask = async (what: "install" | "move" | "remove" | "update", more: { address?: string; data?: boolean } = {}) => {
     setBusy(true);
     setProblem(null);
     try {
       await post(`/api/apps/${what}`, { id: app.id, ...more });
-      return onStarted({ state: "running", do: what, id: app.id, name: app.name, address: "address" in more ? more.address : null, percent: 0 });
+      return onStarted({ state: "running", do: what, id: app.id, name: app.name, address: more.address ?? null, percent: 0 });
     } catch (e) {
       const { code, body } = e instanceof ApiError ? e : new ApiError(0, {});
       if (code === 401) onSignedOut();
@@ -171,6 +171,69 @@ function Remove({ app, onStarted, onSignedOut, close, cancel }: Props<Installed>
         </Button>
       </DialogButtons>
     </>
+  );
+}
+
+function Update({ app, onStarted, onSignedOut, close }: Props<Installed> & { close: () => void }) {
+  const { ask, busy, problem } = useAsk(app, onStarted, onSignedOut);
+  return (
+    <>
+      <DialogTitle>Update {app.name}?</DialogTitle>
+      <DialogText>
+        This takes about a minute. Ad blocking can stop for a moment, and your devices may use the backup DNS meanwhile. If the new version doesn’t work here, the one from before comes back.
+      </DialogText>
+      {problem && <ErrorLine>{problem.text}</ErrorLine>}
+      <DialogButtons>
+        <Button type="button" variant="soft" onClick={close}>
+          Cancel
+        </Button>
+        <Button disabled={busy} onClick={() => ask("update")}>
+          Update
+        </Button>
+      </DialogButtons>
+    </>
+  );
+}
+
+/** Pi-hole: a part of the base, so all there is to do is open and update it. */
+export function FixedApp(props: Props<Installed>) {
+  const { app, store } = props;
+  const [asking, setAsking] = useState(false);
+  const close = () => setAsking(false);
+  const working = store.work.state === "running";
+  useEffect(() => {
+    if (working) setAsking(false);
+  }, [working]);
+  return (
+    <Page title={app.name} scene={streetOf(store)}>
+      <PageText>{app.description} It’s a part of ThePiNest, so it’s always here.</PageText>
+      <div className="mt-3.5">
+        <Row name="Address" value={`${app.address}.${store.domain}`} />
+        <Row name="Version" value={app.version || "Unknown"} />
+        {app.available && (
+          <Row name="New" value={app.available}>
+            {store.signedIn && (
+              <Button disabled={working} onClick={() => setAsking(true)}>
+                Update
+              </Button>
+            )}
+          </Row>
+        )}
+      </div>
+      <div data-row className="mt-3.5 flex flex-col gap-2.5">
+        {app.available && !store.signedIn && (
+          <Link href={SIGN_IN} state={{ from: location.pathname }} className={buttonVariants()}>
+            Sign in to update it
+          </Link>
+        )}
+        <a href={app.url} className={buttonVariants({ variant: app.available ? "soft" : "solid" })}>
+          Open {app.name}
+        </a>
+      </div>
+      <Dialog open={asking} onClose={close}>
+        {asking && <Update {...props} close={close} />}
+      </Dialog>
+    </Page>
   );
 }
 

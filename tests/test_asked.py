@@ -75,7 +75,8 @@ class AskedTest(AppPiTest):
         good = {"ask": ASK, "do": "install", "id": "todo", "address": "todo"}
         for bad in ("", "[]", "null", "{", "x" * 3000, "[" * 1900, *(json.dumps({**good, **change}) for change in (
                 {"do": "run"}, {"do": ["install"]}, {"do": None}, {"id": "../../etc"}, {"id": "todo\n"}, {"id": 5}, {"id": "Todo"}, {"ask": "x"}, {"ask": ASK + "\n"},
-                {"address": 5}, {"address": None}, {"from": "/tmp/x"}, {"url": "http://evil"}, {"do": "remove"}, {"do": "remove", "data": "yes"}))):
+                {"address": 5}, {"address": None}, {"from": "/tmp/x"}, {"url": "http://evil"}, {"do": "remove"}, {"do": "remove", "data": "yes"}, {"do": "update"}, {"id": "pihole"}, {"do": "update", "id": "pihole"})), *(json.dumps({"ask": ASK, **more})
+                for more in ({"do": "update", "id": "todo"}, {"do": "remove", "id": "pihole", "data": True}, {"do": "move", "id": "pihole", "address": "x"}))):
             with self.subTest(bad[:80]):
                 self.refused("isn't possible", bad)
         self.assertIsNone(self.pi.read(APP_WORK))      # nothing of it is repeated

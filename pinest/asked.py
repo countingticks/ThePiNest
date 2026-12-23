@@ -1,7 +1,7 @@
 """What the apps page asked for, done as root by pinest-store-work.service.
 
 The page's program isn't trusted here: someone could have broken into it. All it can say is install, move or remove, the id of an app, an
-address, and whether the saved data goes too. Which apps exist, and their files, come from GitHub and never from the request. So the worst
+address, and whether the saved data goes too, or that Pi-hole should be updated. Which apps exist, and their files, come from GitHub and never from the request. So the worst
 it can do is what the admin could do on the page.
 """
 
@@ -11,7 +11,7 @@ import re
 import stat
 import time
 
-from . import apart, apps, store
+from . import apart, apps, pihole, store
 from .generate import STORE_USER
 from .install import Installer, InstallError
 from .machine import APP_WORK
@@ -19,7 +19,7 @@ from .settings import APP_ID, check_value
 from .update import Record
 
 REQUEST = "/var/lib/pinest-store/request.json"
-WORDS = {"install": {"address": str}, "move": {"address": str}, "remove": {"data": bool}}      # and what each one says besides ask, do and id
+WORDS = {"install": {"address": str}, "move": {"address": str}, "remove": {"data": bool}, "update": {}}      # and what each one says besides ask, do and id
 WRONG = "The apps page asked for something that isn't possible. Nothing was changed."
 
 
@@ -34,7 +34,8 @@ def read_request(machine):
         request = json.loads(data) if len(data) <= 2000 else None
         more = WORDS[request["do"]]
         good = (set(request) == {"ask", "do", "id", *more} and all(type(request[key]) is kind for key, kind in more.items())
-                and re.fullmatch(r"[0-9a-f]{32}", request["ask"]) and re.fullmatch(APP_ID, request["id"]))
+                and re.fullmatch(r"[0-9a-f]{32}", request["ask"]) and re.fullmatch(APP_ID, request["id"])
+                and (request["do"] == "update") == (request["id"] == "pihole"))      # the only part of the base that's here, and nothing else is done to it
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         good = False
     if not good:
@@ -56,6 +57,8 @@ class Work(Record):
 
 
 def steps(request):
+    if request["do"] == "update":
+        return pihole.STEPS
     return ((("Download", 2),) if request["do"] == "install" else ()) + Installer.STEPS
 
 
@@ -69,6 +72,8 @@ def run(installer, change):
 
         def tell(text):
             record.heard(text)
+            if text == f"== {pihole.BACK}":
+                record.write(step=pihole.BACK, percent=None)
             say(text)
         installer.say = tell
         record.write()
@@ -94,6 +99,9 @@ def run(installer, change):
 
 def do(installer, change, request, record):
     name, settings, machine = request["id"], installer.settings, installer.m
+    if request["do"] == "update":
+        record.write(name="Pi-hole")
+        return pihole.Update(installer).run()
     now = next((a.address for a in settings.apps if a.id == name), None)
     known = next((app for app, _ in installer.apps if app.id == name), None)
     if known:

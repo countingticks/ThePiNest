@@ -3,7 +3,7 @@
 A home server that runs on Raspberry Pi: ad blocking for every device at home, encrypted DNS, a home page for your services and a
 dashboard that shows how the Pi is doing.
 
-![The home page: Pi-hole, the dashboard and a printer, each leading to its page](docs/images/home.png)
+![The home page: the dashboard, the apps and a printer, each leading to its page](docs/images/home.png)
 
 - **Runs at home only.** No ports opened on the router, no account, no paid domain, nothing to install on phones or laptops.
 - **The internet keeps working if the Pi doesn't.** The router stays as the second DNS server.
@@ -84,7 +84,7 @@ To write an app for it, see [Writing an app](docs/apps.md). To work on it yourse
 
 ThePiNest installs and connects these projects. They do the real work, and it wouldn't exist without them:
 
-- **[Pi-hole](https://pi-hole.net)** blocks the ads. It's installed with its own official installer and isn't modified, so you update it as usual. If you like
+- **[Pi-hole](https://pi-hole.net)** blocks the ads. It's installed with its own official installer and isn't modified. Updates use its own updater too. If you like
   it, [support its developers](https://pi-hole.net/donate/).
 - **[Unbound](https://nlnetlabs.nl/projects/unbound/)**, by NLnet Labs, encrypts the lookups.
 - **[Caddy](https://caddyserver.com)** serves the pages.

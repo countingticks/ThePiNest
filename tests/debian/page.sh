@@ -27,7 +27,7 @@ ok "an address of ThePiNest's own is refused" is "$(code apps/install -d '{"id":
 ok "installing starts" is "$(code apps/install -d '{"id": "notes", "address": "paper"}')" 202
 ok "only one at a time" is "$(code apps/install -d '{"id": "notes", "address": "paper"}')" 409
 ok "it ends well" ends done
-ok "it's in the list" is "$(now '[(a["id"], a["address"], a["own"]) for a in installed]')" "[('notes', 'paper', False)]"
+ok "it's in the list" is "$(now '[(a["id"], a["address"], a["own"]) for a in installed[1:]]')" "[('notes', 'paper', False)]"
 ok "and it answers" bash -c "curl -s --resolve paper.$domain:80:127.0.0.1 http://paper.$domain/ | grep -q '<h1>Notes'"
 ok "writing something" is "$(at paper /api/notes -H "Origin: http://paper.$domain" -d '{"text": "Milk"}' -o /dev/null -w '%{http_code}')" 201
 works "with an app from the page"
@@ -42,10 +42,10 @@ Path("www", about["file"]).write_bytes(data)
 Path("www/apps.json").write_text(json.dumps({**json.loads(Path("www/apps.json").read_text()), "apps": [about]}))
 PY
 systemctl restart pinest-store
-ok "a newer version shows up, still signed in" until_now 'installed[0]["available"]' 1.1.0
+ok "a newer version shows up, still signed in" until_now 'installed[1]["available"]' 1.1.0
 ok "the update starts" is "$(code apps/install -d '{"id": "notes", "address": "paper"}')" 202
 ok "it ends well" ends done
-ok "it's the new one" is "$(now 'installed[0]["version"]')" 1.1.0
+ok "it's the new one" is "$(now 'installed[1]["version"]')" 1.1.0
 ok "moving starts" is "$(code apps/move -d '{"id": "notes", "address": "notes"}')" 202
 ok "it ends well" ends done
 ok "at the new address, with what was written" until_at notes /api/notes Milk

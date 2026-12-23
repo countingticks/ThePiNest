@@ -72,7 +72,10 @@ You can delete the download: `rm -r thepinest thepinest.tar.gz*`
   settings. Two things don't go back: packages that the new version installed stay, and so does what the dashboard saved meanwhile.
 - When it's interrupted, for example by a power cut, the same button or command finishes it.
 
-The Pi installs its own security updates, and Pi-hole's are up to you: `sudo pihole -up`.
+The Pi installs its own security updates.
+
+**Pi-hole's updates.** The apps page says when there's a new version. Sign in and press **Update** there, or run `sudo pinest update pihole`. Ad blocking can stop for a moment meanwhile.
+When the new version doesn't work here, the one before comes back with all its settings and lists. Only the statistics of those minutes are lost.
 
 **Changing something.** Run `sudo pinest setup` again, or edit `/etc/pinest/pinest.toml` and run `sudo pinest apply`.
 

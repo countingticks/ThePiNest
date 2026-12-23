@@ -24,6 +24,7 @@ from . import dns as dns_client
 from .generate import PASSWORDS, PROVIDERS, STORE_UNIT, STORE_USER, UPDATE_UNIT, USER, bar_copy, generate, host, pihole_settings, web_address
 from .machine import CommandError, InstallError, failure
 from .parts import ROOT, base_parts
+from .pihole import put_back_unfinished, unfinished
 from .settings import BLOCKLISTS
 
 SYSTEMD = "/etc/systemd/system"
@@ -392,6 +393,8 @@ class Installer:
                 hidden.append(question)
                 return otherwise
 
+        if look(lambda: unfinished(self.m)):
+            steps.append("Put the Pi-hole from before an interrupted update back")
         packages = self.missing_packages()
         if packages:
             steps.append(f"Install {', '.join(packages)}")
@@ -441,6 +444,7 @@ class Installer:
         if found:
             raise InstallError("Nothing was changed, because:\n" + "\n".join(f"  - {p}" for p in found))
         try:
+            put_back_unfinished(self)
             if not self.changing_apps and apps.put_back_unfinished(self.m, self.ask_app):
                 self.read_parts()
             for (title, _), step in zip(self.STEPS, (
@@ -849,6 +853,7 @@ class Installer:
             raise InstallError("Nothing to undo: pinest hasn't changed anything here.")
         try:
             m.remember()      # it outlives the state
+            put_back_unfinished(self)
             self.say("== Home page and dashboard")
             self.stop_apps(m.state.get("files", {}))
             for name in ("pinest-store", "pinest-dashboard", "pinest-watchdog", "pinest-home"):

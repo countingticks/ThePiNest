@@ -8,11 +8,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { appPath, APPS, Link, WORK } from "@/nav";
 
-const DOING = { install: "Installing", move: "Moving", remove: "Removing" };
+const DOING = { install: "Installing", move: "Moving", remove: "Removing", update: "Updating" };
 export const doing = ({ do: what, name }: Work) => `${DOING[what!]} ${name}`;
 
 const failedText = ({ do: what, name }: Work) =>
-  what === "install" ? `${name} couldn’t be installed` : what === "move" ? `${name} couldn’t be moved` : `${name} couldn’t be removed`;
+  what === "install" ? `${name} couldn’t be installed` : what === "move" ? `${name} couldn’t be moved` : what === "update" ? `${name} couldn’t be updated` : `${name} couldn’t be removed`;
 
 /** How the last one ended, over the title. */
 export function WorkNotice({ work }: { work: Work }) {
@@ -48,7 +48,7 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
     return card(
       doing(work),
       <>
-        <PageText>You can close this page, and it goes on.</PageText>
+        <PageText>{work.do === "update" && "Ad blocking can stop for a moment. "}You can close this page, and it goes on.</PageText>
         <div className="mt-6.5">
           <Progress label="Progress" percent={work.percent} />
         </div>
@@ -61,8 +61,8 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
   if (work.do && work.state === "done") {
     const app = store.installed.find((a) => a.id === work.id);
     return card(
-      work.do === "install" ? `${work.name} is ready` : work.do === "move" ? `${work.name} has moved` : `${work.name} is removed`,
-      app && <PageText>{`${app.address}.${store.domain}`}</PageText>,
+      work.do === "install" ? `${work.name} is ready` : work.do === "move" ? `${work.name} has moved` : work.do === "update" ? `${work.name} is updated` : `${work.name} is removed`,
+      app && <PageText>{work.do === "update" ? app.version : `${app.address}.${store.domain}`}</PageText>,
       app ? (
         <>
           <a href={app.url} className={buttonVariants()}>
@@ -95,7 +95,7 @@ export function WorkPage({ store, offline }: { store: Store; offline: boolean })
     );
   }
   if (work.do && work.state === "interrupted") {
-    return card(`${doing(work)} was interrupted`, <PageText>Maybe the Pi restarted meanwhile. Do it once more, and it’s finished then.</PageText>, again);
+    return card(`${doing(work)} was interrupted`, <PageText>Maybe the Pi restarted meanwhile. {work.do === "update" ? "The version from before comes back by itself, and then you can try again." : "Do it once more, and it’s finished then."}</PageText>, again);
   }
   return card("Nothing is going on", <PageText>No app is being installed or changed right now.</PageText>, link(APPS, "Back to the apps"));
 }

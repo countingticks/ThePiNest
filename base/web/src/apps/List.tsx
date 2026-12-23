@@ -41,11 +41,11 @@ function Row({ app, text, home, url, children }: { app: App; text: string; home?
 
 function InstalledRow({ app, home, signedIn, offline }: { app: Installed; home: number; signedIn: boolean; offline: boolean }) {
   const manage = {
-    href: signedIn ? appPath(app.id) : SIGN_IN,
-    state: signedIn ? null : { from: appPath(app.id) },
+    href: signedIn || app.fixed ? appPath(app.id) : SIGN_IN,
+    state: signedIn || app.fixed ? null : { from: appPath(app.id) },
   };
   return (
-    <Row app={app} home={home} url={app.url} text={app.available ? `Version ${app.available} is available.` : app.description}>
+    <Row app={app} home={home} url={app.url} text={app.available ? (app.fixed ? "A new version is available." : `Version ${app.available} is available.`) : app.description}>
       {!offline && (
         <>
           <Link
@@ -93,6 +93,7 @@ const Loading = () => (
 /** What's installed, and then what could be. */
 export function List({ store, offline }: { store: Store | null; offline: boolean }) {
   const some = !!store?.installed.length;
+  const own = !!store?.installed.some((app) => !app.fixed);
   // One that's moving in isn't here any more.
   const listed = store?.listed.filter((app) => !(store.work.state === "running" && store.work.id === app.id)) ?? [];
   return (
@@ -133,7 +134,7 @@ export function List({ store, offline }: { store: Store | null; offline: boolean
           </Line>
         )}
         {store && !store.loading && !store.problem && !listed.length && (
-          <Line>{some ? "You have all of them." : "There are no apps yet."}</Line>
+          <Line>{own ? "You have all of them." : "There are no apps yet."}</Line>
         )}
       </Part>
     </div>

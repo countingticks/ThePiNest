@@ -14,3 +14,4 @@ bar = "/admin/scripts/js/utils.js"
 [home_page]
 description = "Blocks ads and trackers for every device."
 check = "http://localhost:8081/admin/"
+apps_page = true      # it's there instead, as an app that's always installed

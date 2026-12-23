@@ -8,7 +8,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `asked.py` does what the apps page asked for. `writing.py` is for people who write an app: `new`, `try` and `pack`. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `apart.py` runs the work in a process of its own, with a log |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `asked.py` does what the apps page asked for. `writing.py` is for people who write an app: `new`, `try` and `pack`. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `pihole.py` does the same with a new Pi-hole, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide (`install.md`), and this page. Its pictures aren't in the download. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
@@ -41,7 +41,7 @@ permission all come from it.
 | `restart` | What a restart does, shown before confirming. `{domain}` becomes the home's domain |
 | `port` | Only for things that aren't websites, such as a game server |
 | `[web]` | A website: `subdomain` and `port`. `start` is the path to open first. `bar` is a script that all its pages load: Caddy brings ThePiNest's bar in with it, see `bar-part.js`. ThePiNest's own pages have a `path` on the home's address instead, see `pages_site` in `generate.py` |
-| `[home_page]` | Lists it on the home page: `description`, and its own `name` or `check` if they differ |
+| `[home_page]` | Lists it on the home page: `description`, and its own `name` or `check` if they differ. With `apps_page = true` it's on the apps page instead, unless there's no dashboard |
 
 ## Commands
 
@@ -112,7 +112,7 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - The dashboard can only start `pinest-update.service`, which takes nothing from the page. Never give that unit an argument, a file or an address to read
   that the dashboard's user can write.
 - The apps page is a program of its own, with a user of its own, and it can only start `pinest-store-work.service`. That unit reads the request the page wrote, and
-  `asked.py` doesn't trust it: only install, move or remove, an id, an address, and whether the data goes too. Never a path, a web address, a version or a command.
+  `asked.py` doesn't trust it: only install, move or remove, an id, an address, and whether the data goes too, or update, which is only for `pihole`. Never a path, a web address, a version or a command.
   `tests/debian/page.sh` tries to get further as the page's user.
 - Signing in counts for `http://home.internal` and nothing else. Its cookie never gets a `Domain`: the browser would then send it to every app. Every request that changes
   something has to come from that address (`Origin`), because apps count as the same site.
@@ -121,8 +121,13 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - An app is never trusted, also not a reviewed one. What it can't do is in `BOX` in `apps.py` and in its site for Caddy, and `tests/debian/hostile` has to fail at all of it.
   Something new that apps may do is a new setting in `app.toml`, off by default and shown before installing. An app never gets commands, scripts or units of its own.
 - Code from an app or its packages only runs in its box, or in the container of `build_apps.py`. Never in a job that may write to the repository.
-- The bar over apps is `base/web/bar.js`. It runs inside pages that nobody here wrote, so it leaves no names behind, asks for nothing, and only has one link: back to the apps page, or from Pi-hole to the home page. An app could take it out or change it,
+- The bar over apps is `base/web/bar.js`. It runs inside pages that nobody here wrote, so it leaves no names behind, asks for nothing, and only has one link: back to the apps page, or to the home page when there's none. An app could take it out or change it,
   so nothing may ever depend on it. The app's own files stay as they are: Caddy serves a copy of its `index.html` with one line more.
+- Pi-hole is on the apps page as if it were an app that's always installed. It's still a part of the base and never runs in the box for apps. Nobody can move or remove it there.
+- Updating Pi-hole is its own `pihole -up`, and never by itself. It says that all went well also when it stopped halfway, so its exit code is never trusted: only the versions, DNS, blocking and its page count.
+- Before that, `pihole.py` copies all of Pi-hole to `/var/lib/pinest/pihole-before`. That folder is there exactly as long as the update isn't finished, and whatever runs next puts it back: the same command, `apply`, `undo`,
+  or `pinest-pihole-back.service`, which is only there meanwhile. `tests/test_pihole.py` cuts it off everywhere, and `tests/debian/pihole.sh` updates a real one.
+- `/etc/pihole/versions` belongs to the user `pihole`, so for root it's only text: numbers to show and compare, never a part of a command.
 - Over Pi-hole, the bar comes with a script that all its pages load: Caddy answers for that one with `bar-part.js`, which loads Pi-hole's own and then the bar. Pi-hole's files, pages and
   security rules stay as they are. When a new version doesn't load that script any more, only the bar is gone, and `tests/debian` says so. There it's light or dark like the device, as Pi-hole is by default.
 - The bar stays slim (28 high) and in quiet colours, so it doesn't bother anyone who's using an app. It doesn't say who's signed in, which an app must not know.

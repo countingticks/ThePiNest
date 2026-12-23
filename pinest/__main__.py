@@ -5,6 +5,7 @@
   pinest apply --check           shows what would change, changes nothing
   sudo pinest apply              applies /etc/pinest/pinest.toml. Safe to run again
   sudo pinest update             installs the newest release of ThePiNest. It never does that by itself
+  sudo pinest update pihole      installs the newest Pi-hole. If it doesn't work here, the one before comes back
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
   sudo pinest uninstall          removes ThePiNest and everything it installed
   pinest apps                    shows the apps you have, and the ones you can install
@@ -26,7 +27,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, apart, apps, asked, dns, network, setup, store, terminal, writing
+from . import VERSION, apart, apps, asked, dns, network, pihole, setup, store, terminal, writing
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
@@ -66,6 +67,13 @@ def main(args):
                 return need_root() or update(any_machine)
             case ["update", "--finish"] if os.geteuid() == 0:      # only for the version before this one
                 return finish(installer)
+            case ["update", "pihole"]:
+                return need_root() or update_pihole(changer(installer()).i)
+            case ["update", "pihole", "--back"] if os.geteuid() == 0:      # only for systemd, see UNIT in pihole.py
+                back = installer()
+                if pihole.leftovers(back.m):
+                    apart.start(back, lambda: pihole.put_back_unfinished(back))()
+                return 0
             case ["--version"]:
                 print(f"pinest {VERSION}")
                 return 0
@@ -254,6 +262,18 @@ def update(any_machine):
     show(f"\nUpdated. This is {updater.version if new else VERSION} now." + ("" if updater.applies else " To set it up: sudo pinest setup"))
     if installer.restart_needed:
         show("To finish, restart the Pi: sudo reboot")
+    return 0
+
+
+def update_pihole(installer):
+    _, new = pihole.versions(installer.m.read(pihole.VERSIONS))
+    if not new and not pihole.unfinished(installer.m):
+        show("Pi-hole knows of no newer version. It looks for one every day.")
+        return 0
+    if new:
+        show(f"New: {pihole.in_words(new)}. Ad blocking and DNS can stop for a moment. Your devices may use the backup DNS meanwhile.\n")
+    work(installer, apps.in_words(pihole.Update(installer).run), "Updating Pi-hole", pihole.STEPS)
+    show(f"\nUpdated. Pi-hole is {pihole.in_words(pihole.versions(installer.m.read(pihole.VERSIONS))[0])} now.")
     return 0
 
 

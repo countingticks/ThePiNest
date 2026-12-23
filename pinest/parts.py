@@ -10,7 +10,7 @@ BASE = ("pihole", "unbound", "home", "caddy", "dashboard", "apps")   # folders i
 ALLOWED = {
     "": {"id", "name", "the", "unit", "port", "check", "restart", "web", "home_page"},
     "web": {"subdomain", "path", "port", "start", "bar"},
-    "home_page": {"name", "description", "check"},
+    "home_page": {"name", "description", "check", "apps_page"},
 }
 
 
@@ -51,6 +51,7 @@ def load_part(folder):
     if "port" in part:
         need(type(part["port"]) is int and 0 < part["port"] < 65536, "port isn't a port")
     if "home_page" in part:
+        need(type(part["home_page"].get("apps_page", False)) is bool, "home_page.apps_page must be true or false")
         need(part["home_page"].get("description"), "home_page.description is missing")
         need(web is not None or "port" in part, "home_page needs a [web] section or a port to show")
     part["folder"] = Path(folder)

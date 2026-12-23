@@ -8,6 +8,7 @@ Signed in only:
   POST /api/apps/install    {"id", "address"} also for a newer version, with the address it has
   POST /api/apps/move       {"id", "address"}
   POST /api/apps/remove     {"id", "data": whether what's saved in it goes too}
+  POST /api/apps/update     {"id": "pihole"} which is a part of the base, and only looks like an app here
 
 Standard library only, and never root. It changes nothing itself: it writes down what was asked and starts pinest-store-work.service, which
 checks all of it again. The dashboard's program signs people in and keeps the sessions, and this one asks it who's signed in.
@@ -31,7 +32,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from pinest import VERSION, apps, store  # noqa: E402
+from pinest import VERSION, apps, pihole, store  # noqa: E402
 from pinest.settings import APP_ID, AppSettings, check_value  # noqa: E402
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("STORE_PORT", "9002"))
@@ -68,6 +69,13 @@ class Pi:
             return apps.describe((folder / "app/app.toml").read_text(encoding="utf-8")), (folder / "from").read_text(encoding="utf-8").strip()
         except (OSError, UnicodeDecodeError, apps.AppError):
             return None
+
+    def pihole(self):
+        """What Pi-hole itself wrote about its versions."""
+        try:
+            return pihole.versions(Path(pihole.VERSIONS).read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            return {}, {}
 
     def listed(self):
         return store.listed()
@@ -159,7 +167,7 @@ class Store:
         self.look()
         settings, listed = self.pi.settings(), self.list or []
         newest = {app["id"]: app for app in listed}
-        installed = []
+        installed = [self.pihole(settings["domain"])]
         for wanted in settings["apps"]:
             found = self.pi.app(wanted["id"])
             if not found:
@@ -172,6 +180,12 @@ class Store:
         return {"signedIn": signed_in, "version": VERSION, "domain": settings["domain"], "installed": installed,
                 "listed": [about(app) for app in listed if app["id"] not in have], "loading": self.list is None and self.problem is None,
                 "problem": self.problem, "work": self.work(signed_in)}
+
+    def pihole(self, domain):
+        """The base needs it, so it's always there. fixed: nobody can move or remove it."""
+        now, new = self.pi.pihole()
+        return {"id": "pihole", "name": "Pi-hole", "description": "Blocks ads and trackers for every device.", "version": pihole.in_words(now), "address": "pihole",
+                "url": f"http://pihole.{domain}", "own": False, "available": pihole.in_words(new) or None, "fixed": True}
 
     def work(self, signed_in):
         """How the last thing goes or went. Signed out, that's only whether something is going on."""
@@ -215,7 +229,7 @@ class Store:
         if self.work(True)["state"] == "running" or self.pi.at_work():
             return False
         request = {"ask": secrets.token_hex(16), **request}
-        name = next((app["name"] for app in self.list or [] if app["id"] == request["id"]), None) or getattr((self.pi.app(request["id"]) or [None])[0], "name", request["id"])
+        name = "Pi-hole" if request["id"] == "pihole" else next((app["name"] for app in self.list or [] if app["id"] == request["id"]), None) or getattr((self.pi.app(request["id"]) or [None])[0], "name", request["id"])
         with self.lock:
             if self.asked:
                 return False
@@ -300,6 +314,10 @@ class Handler(BaseHTTPRequestHandler):
         name, address = body.get("id"), body.get("address")
         if not isinstance(name, str) or not re.fullmatch(APP_ID, name):
             return self.send_json(400, {"error": "id"})
+        if name == "pihole" or path == "/api/apps/update":
+            if (name, path) != ("pihole", "/api/apps/update"):
+                return self.send_json(404, {"error": "not-found"})
+            return self.started(self.store.ask({"do": "update", "id": name}))
         if path == "/api/apps/remove" and type(body.get("data")) is bool:
             return self.started(self.store.ask({"do": "remove", "id": name, "data": body["data"]}))
         if path not in ("/api/apps/address", "/api/apps/install", "/api/apps/move") or not isinstance(address, str):

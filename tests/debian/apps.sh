@@ -1,4 +1,4 @@
-# Four parts of inside.sh. page: see page.sh. every: each app in the repository, and the ones that "pinest new" makes. apps: the real notes, from a list of our own, and newer versions. hostile: an app that tries to get out.
+# Five parts of inside.sh. page: see page.sh. pihole: see pihole.sh. every: each app in the repository, and the ones that "pinest new" makes. apps: the real notes, from a list of our own, and newer versions. hostile: an app that tries to get out.
 echo "=== Apps"
 cp -r /release/apps www      # instead of GitHub
 python3 -m http.server 9099 --bind 127.0.0.1 --directory www > /dev/null 2>&1 & server=$!
@@ -15,6 +15,7 @@ until_answers() { for _ in {1..60}; do curl -s --max-time 5 -o /dev/null --unix-
 install() { pinest install "$@" --yes --any-machine > out.txt 2>&1; }
 
 if [ "$part" = page ]; then source /test/page.sh
+elif [ "$part" = pihole ]; then source /test/pihole.sh
 elif [ "$part" = every ]; then
 try_app() {      # what to install, and its id. Installing already fails when it doesn't start
   if install "$1"; then echo "ok    $2: starts in its box"; else echo "FAIL  $2: starts in its box"; cat out.txt; failed=1; return; fi

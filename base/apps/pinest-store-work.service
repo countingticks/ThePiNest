@@ -1,8 +1,10 @@
 [Unit]
-Description=Installs, moves or removes an app of ThePiNest
+Description=Installs, moves or removes an app of ThePiNest, or updates Pi-hole
 # The apps page starts it, and nothing else does. What was asked is in /var/lib/pinest-store/request.json. That file isn't trusted: see
 # pinest/asked.py for the little it can say. How it goes is in /var/lib/pinest/app-work.json.
 After=network-online.target
+# Only there during an update of Pi-hole, see pinest/pihole.py. When that's killed halfway, the version before comes back
+OnFailure=pinest-pihole-back.service
 
 [Service]
 Type=oneshot

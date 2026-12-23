@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { InstalledApp, NewApp } from "@/apps/AppPage";
+import { FixedApp, InstalledApp, NewApp } from "@/apps/AppPage";
 import { List } from "@/apps/List";
 import { doing, WorkNotice, WorkPage } from "@/apps/WorkPage";
 import { streetOf } from "@/apps/street";
@@ -50,6 +50,7 @@ export function Apps() {
     const id = path.match(/^\/apps\/([^/]+)$/)?.[1];
     const same = { store, onStarted, onSignedOut: sessionEnded };
     const installed = store.installed.find((app) => app.id === id);
+    if (installed?.fixed) return <FixedApp key={id} app={installed} {...same} />;
     if (installed) return <InstalledApp key={id} app={installed} {...same} />;
     const listed = store.listed.find((app) => app.id === id);
     if (listed) return <NewApp key={id} app={listed} {...same} />;

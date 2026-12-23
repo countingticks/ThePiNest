@@ -17,6 +17,7 @@ class FakePi:
     def __init__(self):
         self.record, self.busy, self.is_starting, self.can_start, self.asked, self.calls = {}, False, False, True, [], []
         self.dashboard, self.trouble = {SESSION}, False
+        self.pihole = lambda: ({"CORE": "6.7", "FTL": "6.9"}, {"FTL": "6.10"})
         self.have = {"notes": ("paper", apps.REPOSITORY), "mine": ("mine", apps.OWN)}
 
     def settings(self):
@@ -77,11 +78,24 @@ class ServerTest(unittest.TestCase):
     def test_the_list(self):
         view = self.view(token=None)
         self.assertEqual([(a["id"], a["url"], a["own"], a["available"]) for a in view["installed"]],
-                         [("notes", "http://paper.nest.test", False, "1.10.0"), ("mine", "http://mine.nest.test", True, None)])
+                         [("pihole", "http://pihole.nest.test", False, "FTL 6.10"), ("notes", "http://paper.nest.test", False, "1.10.0"), ("mine", "http://mine.nest.test", True, None)])
         self.assertEqual([a["id"] for a in view["listed"]], ["todo"])
         self.assertEqual(set(view["listed"][0]), {"id", "name", "description", "version", "author", "address"})      # only what the page shows
         self.assertFalse(view["signedIn"])
         self.assertTrue(self.view()["signedIn"])
+
+    def test_pihole_is_always_there(self):
+        self.pi.have, self.pi.pihole = {}, lambda: ({"CORE": "6.7"}, {})
+        [app] = self.view(token=None)["installed"]
+        self.assertEqual((app["fixed"], app["version"], app["available"]), (True, "Core 6.7", None))
+        for path, body in (("remove", {"data": True}), ("move", {"address": "x1"}), ("install", {"address": "x1"})):
+            self.assertEqual(self.ask("POST", f"/api/apps/{path}", {"id": "pihole", **body})[0], 404)
+        self.assertEqual(self.ask("POST", "/api/apps/update", {"id": "notes"})[0], 404)
+        self.assertEqual(self.ask("POST", "/api/apps/update", {"id": "pihole"}, token=None)[0], 401)
+        self.assertEqual(self.pi.asked, [])
+        self.assertEqual(self.ask("POST", "/api/apps/update", {"id": "pihole", "version": "1", "url": "x"})[0], 202)
+        self.assertEqual({key: value for key, value in self.pi.asked[0].items() if key != "ask"}, {"do": "update", "id": "pihole"})
+        self.assertEqual(self.view()["work"]["name"], "Pi-hole")
 
     def test_without_github(self):
         self.pi.trouble = True
@@ -89,7 +103,7 @@ class ServerTest(unittest.TestCase):
         view = self.view()
         self.assertEqual((view["problem"], len(view["listed"])), ("GitHub is away.", 1))      # it still knows the last one
         self.store.list = None
-        self.assertEqual((len(self.view()["installed"]), self.view()["listed"]), (2, []))
+        self.assertEqual((len(self.view()["installed"]), self.view()["listed"]), (3, []))
 
     def test_only_the_admin_changes_something(self):
         good = {"id": "todo", "address": "todo", "data": True}

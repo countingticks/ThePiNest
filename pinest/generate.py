@@ -354,7 +354,7 @@ def home_page_list(settings, parts):
     entries = []
     for p in parts:
         page = p.get("home_page")
-        if page is None:
+        if page is None or (page.get("apps_page") and settings.dashboard):      # without the dashboard there's no apps page
             continue
         entry = {"id": p["id"], "name": page.get("name", p["name"]), "description": page["description"]}
         if "web" in p:

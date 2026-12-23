@@ -5,7 +5,7 @@ The report can be shared: it has home network addresses in it, but no passwords,
 
 import shutil
 
-from . import VERSION, apps, network, update
+from . import VERSION, apps, network, pihole, update
 from .generate import PASSWORDS, PROVIDERS
 from .install import AD_NAMES, AGAIN, NEEDS_SUDO, RESTART
 
@@ -172,11 +172,11 @@ class Doctor:
 
     def pihole_versions(self):
         """Pi-hole looks for new versions every day and writes down what it finds."""
-        found = dict(line.split("=", 1) for line in (self.m.read("/etc/pihole/versions") or "").splitlines() if "=" in line)
-        new = [part for part in ("CORE", "WEB", "FTL") if found.get(f"{part}_BRANCH") == "master"
-               and found.get(f"GITHUB_{part}_VERSION", "").startswith("v") and found[f"GITHUB_{part}_VERSION"] != found.get(f"{part}_VERSION")]
+        if pihole.unfinished(self.m):
+            self.add(PROBLEM, "An update of Pi-hole was interrupted", "To put the version before back and try again: sudo pinest update pihole")
+        _, new = pihole.versions(self.m.read(pihole.VERSIONS))
         if new:
-            self.add(NOTE, "There's a new version of Pi-hole", "To update it: sudo pihole -up")
+            self.add(NOTE, f"There's a new version of Pi-hole: {pihole.in_words(new)}", "To update it: sudo pinest update pihole" + (", or the button on the apps page" if self.s.dashboard else ""))
 
     def own_version(self):
         self.add(OK, f"This is ThePiNest {VERSION}")

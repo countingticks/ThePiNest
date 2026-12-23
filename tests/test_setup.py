@@ -212,7 +212,7 @@ class DoctorTest(test_install.PiTest):
         self.pi.write("/etc/pihole/versions", versions.format("v6.7"))
         self.assertFalse([f for f in self.look() if f[0] != "ok"])
         for path, text, what, fix in ((RESTART, "", "restarted", "sudo reboot"), ("/run/sshwarn", "", "default password", "passwd"),
-                                      ("/etc/pihole/versions", versions.format("v6.8"), "new version of Pi-hole", "sudo pihole -up")):
+                                      ("/etc/pihole/versions", versions.format("v6.8"), "new version of Pi-hole", "sudo pinest update pihole")):
             with self.subTest(path):
                 self.pi.write(path, text)
                 self.only(NOTE, what, fix)

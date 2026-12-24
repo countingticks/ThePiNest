@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from pinest import backup
-from pinest.backup import ABOUT, ADMIN, ADMIN_FILE, OURS, PIHOLE, RECORD, TOP, Restore, free_name, make, read, settings_here
+from pinest.backup import ABOUT, ADMIN, ADMIN_FILE, DATABASE, HISTORY, OURS, PIHOLE, RECORD, TOP, UNPACKED, WORK, Restore, free_name, make, read, settings_here
 from pinest.dns import Answer
 from pinest.doctor import Doctor
 from pinest.generate import PASSWORDS
@@ -49,6 +49,15 @@ class BackupPi(FakePi):
         with closing(sqlite3.connect(self.path(GRAVITY))) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS domainlist (domain TEXT)")
             return db.execute(sql, values).fetchall()
+
+    def history(self, *names, version=21):
+        """Pi-hole's history gets these names. Says what's in it."""
+        self.path(DATABASE).parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path(DATABASE))) as db, db:
+            db.executescript("CREATE TABLE IF NOT EXISTS ftl (id INTEGER PRIMARY KEY, value); CREATE TABLE IF NOT EXISTS queries (domain)")
+            db.execute("INSERT OR IGNORE INTO ftl VALUES (0, ?)", (version,))
+            db.executemany("INSERT INTO queries VALUES (?)", [(name,) for name in names])
+            return [row[0] for row in db.execute("SELECT domain FROM queries")]
 
     def run_env(self, _, folder, program, what):
         assert (program, what) == ("pihole-FTL", "--teleporter")
@@ -94,7 +103,7 @@ class BackupTest(PiTest):
         pi.write(SETTINGS, "# mine\n" + render(settings))
         self.on(pi, settings).apply()
         pi.write(ADMIN_FILE, HASH.replace("scrypt", password) + "\n")
-        pi.path(PIHOLE_PASSWORD).unlink()
+        pi.path(PIHOLE_PASSWORD).unlink(missing_ok=True)
         pi.run_pihole_FTL("--config", "webserver.api.pwhash", page)
         pi.rows("INSERT INTO domainlist VALUES (?)", name)
 
@@ -105,6 +114,12 @@ class BackupTest(PiTest):
         path = self.folder / "it.tar.gz"
         make(self.on(self.old, OLD), path)
         return path
+
+    def with_history(self, *names, **more):
+        self.set_up(self.old, OLD, "good.example.org")
+        self.old.history(*names, **more)
+        make(self.on(self.old, OLD), self.folder / "it.tar.gz", history=True)
+        return self.folder / "it.tar.gz"
 
     def restore(self, path, safety=None):
         self.pi._state = None
@@ -134,7 +149,7 @@ class BackupTest(PiTest):
         self.assertEqual(self.on(self.pi, settings).plan(), [])
 
     def nothing_left(self):
-        for path in (RECORD, FOLDER, UNIT_FILE):
+        for path in (RECORD, FOLDER, UNIT_FILE, UNPACKED):
             self.assertIsNone(self.pi.read(path) if not self.pi.path(path).is_dir() else "", path)
         self.assertIn("pihole-FTL", self.pi.running)
 
@@ -164,6 +179,25 @@ class MakeTest(BackupTest):
             with trouble, self.assertRaisesRegex(InstallError, "^Nothing was changed. The backup couldn't be made"):
                 make(self.on(self.old, OLD), self.folder / "it.tar.gz")
             self.assertEqual([p for p in self.folder.iterdir() if "tar" in p.name], [])
+
+    def test_the_history_only_when_asked(self):
+        path = self.with_history("old.example")
+        self.assertTrue(read(path).history)
+        make(self.on(self.old, OLD), path)
+        self.assertFalse(read(path).history)
+        self.assertEqual([p.name for p in self.old.path(WORK).glob("backup-*")], [])
+        self.old.path(DATABASE).unlink()
+        with self.assertRaisesRegex(InstallError, "keeps no history"):
+            make(self.on(self.old, OLD), path, history=True)
+        self.old.history("x")
+        with mock.patch.object(shutil, "disk_usage", return_value=mock.Mock(free=1000)), self.assertRaisesRegex(InstallError, "enough free space"):
+            make(self.on(self.old, OLD), path, history=True)
+
+    def test_what_a_killed_one_left_goes(self):
+        self.set_up(self.old, OLD, "good.example.org")
+        self.old.write(f"{WORK}/backup-x/history.db", "x")
+        make(self.on(self.old, OLD), self.folder / "it.tar.gz")
+        self.assertFalse(self.old.path(f"{WORK}/backup-x").exists())
 
     def test_names_never_meet(self):
         with mock.patch.object(backup, "datetime", mock.Mock(now=lambda: datetime(2026, 12, 24, 18, 30))):
@@ -258,6 +292,38 @@ class RestoreTest(BackupTest):
         self.assertEqual(self.pi.pihole()["webserver"]["api"]["pwhash"], "$BALLOON$mine")
         self.nothing_left()
 
+    def test_the_history(self):
+        path = self.with_history("old.example")
+        self.restore(path)      # a new card, where Pi-hole has none yet
+        self.is_back()
+        self.assertEqual(self.pi.history(), ["old.example"])
+
+    def test_the_history_of_a_pi_in_use(self):
+        path = self.with_history("old.example")
+        self.set_up(self.pi, HOME, "mine.example.org", page="$BALLOON$mine")
+        self.pi.history("mine.example")
+        self.restore(path)
+        self.is_back()
+        self.assertEqual(self.pi.history(), ["old.example"])
+        self.restore(self.folder / "safety.tar.gz", self.folder / "second.tar.gz")
+        self.assertEqual(self.pi.history(), ["mine.example"])
+        make(self.on(self.old, OLD), path)      # one without history leaves what's here
+        self.restore(path, self.folder / "third.tar.gz")
+        self.assertEqual(self.pi.history(), ["mine.example"])
+        self.assertFalse(read(self.folder / "third.tar.gz").history)
+
+    def test_a_history_that_can_not_be_used_goes_back(self):
+        self.set_up(self.pi, HOME, "mine.example.org", page="$BALLOON$mine")
+        self.pi.history("mine.example")
+        for number, (why, version, trouble) in enumerate((("from a newer Pi-hole", 22, mock.patch.object(self.pi, "refuses", False)), ("can't be used", "x", mock.patch.object(self.pi, "refuses", False)),
+                                                         ("didn't work", 21, mock.patch.object(self.pi, "refuses", True)))):
+            self.old.path(DATABASE).unlink(missing_ok=True)
+            path = self.with_history("old.example", version=version)
+            with self.subTest(why), trouble, self.assertRaisesRegex(InstallError, f"(?s)everything is as it was before.*{why}"):
+                self.restore(path, self.folder / f"safety{number}.tar.gz")
+            self.assertEqual((self.pi.history(), self.names()), (["mine.example"], ["mine.example.org"]))
+            self.nothing_left()
+
     def test_what_does_not_fit_here(self):
         self.restore(self.backed_up(dhcp__active=True, dns__interface="wlan0", webserver__port="80o"))
         self.assertEqual((self.pi.pihole()["dhcp"]["active"], self.pi.pihole()["dns"]["interface"]), (False, "eth0"))
@@ -347,9 +413,10 @@ class RestoreTest(BackupTest):
     def cut_off(self, used):
         """As when the power goes, at every change of the restore itself. Of the ones in apply it's every sixth: tests/test_update.py has them all.
         The same command always finishes it."""
-        path, start = self.backed_up(), self.folder / "start"
+        path, start = self.with_history("old.example"), self.folder / "start"
         if used:
             self.set_up(self.pi, HOME, "mine.example.org", page="$BALLOON$mine")
+            self.pi.history("mine.example")
         shutil.copytree(self.pi.root, start)
         fresh = {name: set(getattr(self.pi, name)) for name in ("packages", "running", "enabled", "masked", "users")}
         blocked, count, where = self.pi.blocklist, [0], []
@@ -384,6 +451,7 @@ class RestoreTest(BackupTest):
                 if number:
                     self.restore(path)
                 self.is_back()
+                self.assertEqual(self.pi.history(), ["old.example"])
                 if used:
                     self.assertEqual(read(self.folder / "safety.tar.gz").settings, HOME)      # never of something halfway
         self.assertGreater(len(numbers), 25)

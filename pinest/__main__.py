@@ -7,6 +7,7 @@
   sudo pinest update             installs the newest release of ThePiNest. It never does that by itself
   sudo pinest update pihole      installs the newest Pi-hole. If it doesn't work here, the one before comes back
   sudo pinest backup             makes one file with your settings, your password and Pi-hole's settings, in the folder you're in
+  sudo pinest backup --history    the same, with every lookup Pi-hole remembers, of about three months
   sudo pinest restore FILE       puts a backup back, on this Pi or a new one. It shows what's in it first
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
   sudo pinest uninstall          removes ThePiNest and everything it installed
@@ -77,8 +78,8 @@ def main(args):
                 if pihole.leftovers(back.m):
                     apart.start(back, lambda: pihole.put_back_unfinished(back))()
                 return 0
-            case ["backup"]:
-                return need_root() or make_backup(installer())
+            case ["backup"] | ["backup", "--history"]:
+                return need_root() or make_backup(installer(), "--history" in args)
             case ["restore", file] | ["restore", file, "--yes"]:
                 return need_root() or restore_backup(any_machine, file, "--yes" in args)
             case ["--version"]:
@@ -290,7 +291,7 @@ def owner():
     return tuple(int(n) for n in ids) if all(n.isdigit() for n in ids) else None
 
 
-def make_backup(installer):
+def make_backup(installer, history):
     if not backup.in_use(installer):
         raise InstallError("There's nothing to back up yet. First run: sudo pinest setup")
     if pihole.unfinished(installer.m) or backup.unfinished(installer.m):
@@ -299,13 +300,14 @@ def make_backup(installer):
 
     def run():
         installer.say("== Copying")
-        backup.make(installer, target, owner())
+        backup.make(installer, target, owner(), history)
     work(installer, run, "Making a backup", backup.STEPS)
     user = os.environ.get("SUDO_USER") or "root"
     lines = [f"\nDone. Your backup is {target}", "",
              "Copy it to another device, because this card can break. On your computer, run:", f"  scp {user}@{installer.settings.ip}:{target} .", "",
-             "In it: your settings, your links and blocklists, your password as a hash, and Pi-hole's own settings, names, groups and devices.",
-             "Not in it: apps and what you saved in them, Pi-hole's history, your own sites in Caddy's file, Wi-Fi, and programs you installed yourself.",
+             "In it: your settings, your links and blocklists, your password as a hash, and Pi-hole's own settings, names, groups and devices."
+             + (" Also its history: every website that was looked up at home, and by which device." if history else ""),
+             "Not in it: apps and what you saved in them, " + ("" if history else "Pi-hole's history, ") + "your own sites in Caddy's file, Wi-Fi, and programs you installed yourself.",
              "It isn't encrypted, so keep it where only you can read it."]
     show("\n".join(lines))
     return 0
@@ -326,10 +328,10 @@ def restore_backup(any_machine, file, sure):
     used, safety = backup.in_use(installer) and not going_on, backup.free_name(".")
     gone = [app.id for app in saved.settings.apps if app.id not in {a.id for a in settings.apps}]
     groups = [("From", f"{saved.made}, made by ThePiNest {saved.about['version']}"),
-              ("Puts back", "the settings, links and blocklists, " + ("the password, " if saved.password else "") + "and Pi-hole's own settings, names, groups and devices"),
+              ("Puts back", "the settings, links and blocklists, " + ("the password, " if saved.password else "") + "and Pi-hole's own settings, names, groups and devices" + (", with its history" if saved.history else "")),
               *([("Replaces", "what this Pi has of those now. What you changed after the backup is gone"),
                  ("First", f"makes a backup of how it is now: {safety}")] if used else []),
-              ("Stays", f"the address {settings.ip} on {settings.interface}" + (", your apps, and Pi-hole's history" if used else ""))]
+              ("Stays", f"the address {settings.ip} on {settings.interface}" + (", and your apps" if used and saved.history else ", your apps, and Pi-hole's history" if used else ""))]
     if not sure and not q.agree("Goes on with a restore that was interrupted" if going_on else "Puts this backup back", groups, "Restore"):
         raise setup.Stopped("Stopped. Nothing was changed.")
     restore = backup.Restore(installer, saved, source, safety, owner(), installer_for)

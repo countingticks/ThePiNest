@@ -132,6 +132,7 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - A backup is checked completely before anything changes, also its checksums and what kind of files are in it. Something new in it needs a higher `FORMAT` in `backup.py`, so an older version says "update first".
   It never has `state.json` or `added.json` in it: they say how one card was before, and on another one `undo` would do the wrong thing. It has no password that can be read, except the key of Pi-hole's own two-factor sign-in if that's on.
 - Putting one back uses Pi-hole's own import, with the same copy and way back as an update. The import replaces all of Pi-hole's settings, so what belongs to this Pi goes in again before Pi-hole starts, see `only_here`.
+  The history isn't in Pi-hole's export, so it's a copy of its database, never read into the memory. It has to come from the same or an older Pi-hole.
   `tests/test_backup.py` cuts it off at every change of its own, and `tests/debian/backup.sh` puts a real one on a Pi with another address.
 - `/etc/pihole/versions` belongs to the user `pihole`, so for root it's only text: numbers to show and compare, never a part of a command.
 - Over Pi-hole, the bar comes with a script that all its pages load: Caddy answers for that one with `bar-part.js`, which loads Pi-hole's own and then the bar. Pi-hole's files, pages and

@@ -84,7 +84,8 @@ sudo pinest backup
 ```
 
 - **In it:** your settings, links and blocklists, your password as a hash, and Pi-hole's own settings, names, groups and devices.
-- **Not in it:** apps and what you saved in them, Pi-hole's history, your own sites in Caddy's file, Wi-Fi, and programs you installed yourself.
+- **Only with `sudo pinest backup --history`:** Pi-hole's history. That's every website that was looked up at home in about the last three months, and by which device.
+- **Not in it:** apps and what you saved in them, your own sites in Caddy's file, Wi-Fi, and programs you installed yourself.
 - The file isn't encrypted, so keep it where only you can read it. Only use backups that you made yourself.
 
 To put it back on a new card, do steps 1 to 3 of this guide, but press Ctrl+C when setup asks its first question. Copy the file to the Pi, then:
@@ -93,7 +94,7 @@ To put it back on a new card, do steps 1 to 3 of this guide, but press Ctrl+C wh
 sudo pinest restore pinest-backup-2026-12-24-1830.tar.gz
 ```
 
-It works on a Pi that's in use too. It then replaces the settings that are there, after making a backup of them. The Pi keeps its own address. When something doesn't work, everything
+It works on a Pi that's in use too. It then replaces the settings that are there, after making a backup of them. The Pi keeps its own address. A backup with history replaces the history there too. When something doesn't work, everything
 goes back to how it was, and after a power cut the same command finishes it.
 
 **Changing something.** Run `sudo pinest setup` again, or edit `/etc/pinest/pinest.toml` and run `sudo pinest apply`.

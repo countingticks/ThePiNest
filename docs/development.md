@@ -8,7 +8,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 | Path | What it is |
 |---|---|
-| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `asked.py` does what the apps page asked for. `writing.py` is for people who write an app: `new`, `try` and `pack`. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `pihole.py` does the same with a new Pi-hole, `apart.py` runs the work in a process of its own, with a log |
+| `pinest/` | The command. `settings.py` reads and checks `pinest.toml`, `parts.py` reads the parts, `generate.py` makes the files, `install.py` applies and undoes them, `uninstall.py` removes everything, `machine.py` does every change to files and services. `apps.py` reads apps, writes the box each one runs in, and gets them in and out, `store.py` has the list on GitHub and the downloads. `asked.py` does what the apps page asked for. `writing.py` is for people who write an app: `new`, `try` and `pack`. `setup.py` asks the questions, `terminal.py` is their colourful version with the progress, `network.py` finds the address and router, `doctor.py` tests and advises, `update.py` installs a newer release and goes back when it doesn't work, `pihole.py` does the same with a new Pi-hole, `backup.py` makes a backup and puts it back, `apart.py` runs the work in a process of its own, with a log |
 | `install.sh` | Copies a release to `/opt/pinest` and adds the command. The first time it goes on with `pinest setup` |
 | `docs/` | The guide (`install.md`), and this page. Its pictures aren't in the download. `router.md` is also on the Pi, because `pinest router` and `doctor` point to it |
 | `base/*/part.toml` | What each part needs around it, see below |
@@ -24,7 +24,7 @@ It has been tested on a clean Debian 13 (x86, in WSL) and on a Raspberry Pi 5 ov
 
 On the Pi: the release in `/opt/pinest`, settings in `/etc/pinest`, generated files in `/etc/pinest/generated`, and how everything was before
 in `/var/lib/pinest`, for undo. `added.json` there lists what was installed, and stays after undo, for uninstall. `update.json` says how the last update went,
-for the dashboard, and `app-work.json` the same about an app, for the apps page. During an update, `/opt/pinest.old` is the last version that worked. Installed apps are in `/opt/pinest-apps`, and what people save in them is
+for the dashboard, and `app-work.json` the same about an app, for the apps page. `restore.json` is there until a backup is completely back. During an update, `/opt/pinest.old` is the last version that worked. Installed apps are in `/opt/pinest-apps`, and what people save in them is
 in `/var/lib/pinest-apps`.
 
 ## part.toml
@@ -129,6 +129,10 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - Updating Pi-hole is its own `pihole -up`, and never by itself. It says that all went well also when it stopped halfway, so its exit code is never trusted: only the versions, DNS, blocking and its page count.
 - Before that, `pihole.py` copies all of Pi-hole to `/var/lib/pinest/pihole-before`. That folder is there exactly as long as the update isn't finished, and whatever runs next puts it back: the same command, `apply`, `undo`,
   or `pinest-pihole-back.service`, which is only there meanwhile. `tests/test_pihole.py` cuts it off everywhere, and `tests/debian/pihole.sh` updates a real one.
+- A backup is checked completely before anything changes, also its checksums and what kind of files are in it. Something new in it needs a higher `FORMAT` in `backup.py`, so an older version says "update first".
+  It never has `state.json` or `added.json` in it: they say how one card was before, and on another one `undo` would do the wrong thing. It has no password that can be read, except the key of Pi-hole's own two-factor sign-in if that's on.
+- Putting one back uses Pi-hole's own import, with the same copy and way back as an update. The import replaces all of Pi-hole's settings, so what belongs to this Pi goes in again before Pi-hole starts, see `only_here`.
+  `tests/test_backup.py` cuts it off at every change of its own, and `tests/debian/backup.sh` puts a real one on a Pi with another address.
 - `/etc/pihole/versions` belongs to the user `pihole`, so for root it's only text: numbers to show and compare, never a part of a command.
 - Over Pi-hole, the bar comes with a script that all its pages load: Caddy answers for that one with `bar-part.js`, which loads Pi-hole's own and then the bar. Pi-hole's files, pages and
   security rules stay as they are. When a new version doesn't load that script any more, only the bar is gone, and `tests/debian` says so. There it's light or dark like the device, as Pi-hole is by default.

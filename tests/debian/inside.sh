@@ -80,7 +80,8 @@ pinest apply --any-machine || pinest apply --any-machine      # 0.1.0 sometimes 
 ok "it's version $real" version "$real"
 works installed
 
-if [ "$part" = apps ] || [ "$part" = page ] || [ "$part" = pihole ] || [ "$part" = hostile ] || [ "$part" = every ]; then source /test/apps.sh; else
+if [ "$part" = apps ] || [ "$part" = page ] || [ "$part" = pihole ] || [ "$part" = hostile ] || [ "$part" = every ]; then source /test/apps.sh
+elif [ "$part" = backup ]; then source /test/backup.sh; else
 echo "=== Update"
 # Releases of our own, from a web server here instead of GitHub.
 from_here() { sed -i "s|^NEWEST = .*|NEWEST = \"$site/newest\"|; s|^DOWNLOAD = .*|DOWNLOAD = \"$site\"|" "$1/pinest/update.py"

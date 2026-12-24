@@ -5,7 +5,7 @@ The report can be shared: it has home network addresses in it, but no passwords,
 
 import shutil
 
-from . import VERSION, apps, network, pihole, update
+from . import VERSION, apps, backup, network, pihole, update
 from .generate import PASSWORDS, PROVIDERS
 from .install import AD_NAMES, AGAIN, NEEDS_SUDO, RESTART
 
@@ -167,6 +167,9 @@ class Doctor:
         if self.m.path("/run/sshwarn").exists():      # Raspberry Pi OS looks when it starts
             self.add(NOTE, "The user pi had the default password when the Pi started, and anyone on your network can use it over SSH",
                      "Sign in as pi and choose another one with: passwd")
+        restoring = backup.unfinished(self.m)
+        if restoring:
+            self.add(PROBLEM, "Restoring a backup was interrupted", f"To finish it: sudo pinest restore {restoring['file']}")
         self.pihole_versions()
         self.own_version()
 

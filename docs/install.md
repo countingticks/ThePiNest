@@ -77,6 +77,25 @@ The Pi installs its own security updates.
 **Pi-hole's updates.** The apps page says when there's a new version. Sign in and press **Update** there, or run `sudo pinest update pihole`. Ad blocking can stop for a moment meanwhile.
 When the new version doesn't work here, the one before comes back with all its settings and lists. Only the statistics of those minutes are lost.
 
+**Backups.** An SD card can break at any time. This makes one file, and prints the command that copies it to your computer:
+
+```bash
+sudo pinest backup
+```
+
+- **In it:** your settings, links and blocklists, your password as a hash, and Pi-hole's own settings, names, groups and devices.
+- **Not in it:** apps and what you saved in them, Pi-hole's history, your own sites in Caddy's file, Wi-Fi, and programs you installed yourself.
+- The file isn't encrypted, so keep it where only you can read it. Only use backups that you made yourself.
+
+To put it back on a new card, do steps 1 to 3 of this guide, but press Ctrl+C when setup asks its first question. Copy the file to the Pi, then:
+
+```bash
+sudo pinest restore pinest-backup-2026-12-24-1830.tar.gz
+```
+
+It works on a Pi that's in use too. It then replaces the settings that are there, after making a backup of them. The Pi keeps its own address. When something doesn't work, everything
+goes back to how it was, and after a power cut the same command finishes it.
+
 **Changing something.** Run `sudo pinest setup` again, or edit `/etc/pinest/pinest.toml` and run `sudo pinest apply`.
 
 **Blocking ads on a new device.** Nothing to do: every device that joins your network gets the Pi as its DNS server from the router. If one still shows ads,

@@ -6,6 +6,8 @@
   sudo pinest apply              applies /etc/pinest/pinest.toml. Safe to run again
   sudo pinest update             installs the newest release of ThePiNest. It never does that by itself
   sudo pinest update pihole      installs the newest Pi-hole. If it doesn't work here, the one before comes back
+  sudo pinest backup             makes one file with your settings, your password and Pi-hole's settings, in the folder you're in
+  sudo pinest restore FILE       puts a backup back, on this Pi or a new one. It shows what's in it first
   sudo pinest undo               puts back what pinest changed. Pi-hole and other programs stay installed
   sudo pinest uninstall          removes ThePiNest and everything it installed
   pinest apps                    shows the apps you have, and the ones you can install
@@ -25,9 +27,10 @@ import os
 import re
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
-from . import VERSION, apart, apps, asked, dns, network, pihole, setup, store, terminal, writing
+from . import VERSION, apart, apps, asked, backup, dns, network, pihole, setup, store, terminal, writing
 from .doctor import PROBLEM, Doctor, report
 from .generate import PASSWORDS, USER, generate
 from .install import NEEDS_SUDO, PIHOLE_PASSWORD, Installer, InstallError
@@ -74,6 +77,10 @@ def main(args):
                 if pihole.leftovers(back.m):
                     apart.start(back, lambda: pihole.put_back_unfinished(back))()
                 return 0
+            case ["backup"]:
+                return need_root() or make_backup(installer())
+            case ["restore", file] | ["restore", file, "--yes"]:
+                return need_root() or restore_backup(any_machine, file, "--yes" in args)
             case ["--version"]:
                 print(f"pinest {VERSION}")
                 return 0
@@ -275,6 +282,72 @@ def update_pihole(installer):
     work(installer, apps.in_words(pihole.Update(installer).run), "Updating Pi-hole", pihole.STEPS)
     show(f"\nUpdated. Pi-hole is {pihole.in_words(pihole.versions(installer.m.read(pihole.VERSIONS))[0])} now.")
     return 0
+
+
+def owner():
+    """(user, group) of the person behind sudo, who gets the backup."""
+    ids = [os.environ.get(name, "") for name in ("SUDO_UID", "SUDO_GID")]
+    return tuple(int(n) for n in ids) if all(n.isdigit() for n in ids) else None
+
+
+def make_backup(installer):
+    if not backup.in_use(installer):
+        raise InstallError("There's nothing to back up yet. First run: sudo pinest setup")
+    if pihole.unfinished(installer.m) or backup.unfinished(installer.m):
+        raise InstallError("Something was interrupted here and has to be finished first. To see what: pinest doctor")
+    target = backup.free_name(".")
+
+    def run():
+        installer.say("== Copying")
+        backup.make(installer, target, owner())
+    work(installer, run, "Making a backup", backup.STEPS)
+    user = os.environ.get("SUDO_USER") or "root"
+    lines = [f"\nDone. Your backup is {target}", "",
+             "Copy it to another device, because this card can break. On your computer, run:", f"  scp {user}@{installer.settings.ip}:{target} .", "",
+             "In it: your settings, your links and blocklists, your password as a hash, and Pi-hole's own settings, names, groups and devices.",
+             "Not in it: apps and what you saved in them, Pi-hole's history, your own sites in Caddy's file, Wi-Fi, and programs you installed yourself.",
+             "It isn't encrypted, so keep it where only you can read it."]
+    show("\n".join(lines))
+    return 0
+
+
+def restore_backup(any_machine, file, sure):
+    machine, source, q = Machine(), Path(file).absolute(), asker()
+    saved = backup.read(source)
+    now = load(SETTINGS) if machine.read(SETTINGS) is not None else None
+
+    def installer_for(settings):
+        return Installer(machine, settings, any_machine=any_machine)
+    settings = backup.settings_here(saved, machine, now)
+    going_on = backup.unfinished(machine)
+    if settings.encrypted:
+        settings = replace(settings, encrypted=setup.encrypted(q, dns, settings))
+    installer = installer_for(settings)
+    used, safety = backup.in_use(installer) and not going_on, backup.free_name(".")
+    gone = [app.id for app in saved.settings.apps if app.id not in {a.id for a in settings.apps}]
+    groups = [("From", f"{saved.made}, made by ThePiNest {saved.about['version']}"),
+              ("Puts back", "the settings, links and blocklists, " + ("the password, " if saved.password else "") + "and Pi-hole's own settings, names, groups and devices"),
+              *([("Replaces", "what this Pi has of those now. What you changed after the backup is gone"),
+                 ("First", f"makes a backup of how it is now: {safety}")] if used else []),
+              ("Stays", f"the address {settings.ip} on {settings.interface}" + (", your apps, and Pi-hole's history" if used else ""))]
+    if not sure and not q.agree("Goes on with a restore that was interrupted" if going_on else "Puts this backup back", groups, "Restore"):
+        raise setup.Stopped("Stopped. Nothing was changed.")
+    restore = backup.Restore(installer, saved, source, safety, owner(), installer_for)
+    work(installer, restore.run, "Restoring", restore.steps())
+    show(pages(settings, "\nRestored. Your pages are at:"))
+    if used:
+        show(f"\nHow it was before is in {safety}")
+    if gone:
+        show(f"\nNote: apps aren't in backups yet. You had these, and can install them again: {', '.join(gone)}")
+    if settings.ip != saved.settings.ip or not used:
+        show("\nNow the router.\n")
+        router(machine, settings)
+    show("")
+    found = wait("Testing everything...", Doctor(installer).run)
+    show(report(found))
+    if installer.restart_needed:
+        offer_restart() if not sure else show("To finish, restart the Pi: sudo reboot")
+    return 1 if any(level == PROBLEM for level, _, _ in found) else 0
 
 
 def options(args):

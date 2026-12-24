@@ -125,12 +125,16 @@ class Update:
     def why_not(self, new):
         if not new:
             return "Pi-hole knows of no newer version. It looks for one every day."
-        paths = self.i.pihole_file().get("webserver", {}).get("paths", {})
-        if f"{paths.get('webroot', '/var/www/html')}{paths.get('webhome', '/admin/')}".rstrip("/") != PAGES or any(self.m.path(p).is_symlink() for p in PATHS):
+        if self.elsewhere():
             return "This Pi-hole is in other folders than usual, so there would be no way back.\nTo update it yourself: sudo pihole -up"
         if not self.i.wait_for(self.i.pihole_works, 5):
             return "Pi-hole doesn't answer as it should right now, and that has to be solved first.\nTo see what's wrong: pinest doctor"
         return ""
+
+    def elsewhere(self):
+        """Is Pi-hole in other folders than the ones that are copied?"""
+        paths = self.i.pihole_file().get("webserver", {}).get("paths", {})
+        return f"{paths.get('webroot', '/var/www/html')}{paths.get('webhome', '/admin/')}".rstrip("/") != PAGES or any(self.m.path(p).is_symlink() for p in PATHS)
 
     def blocks(self):
         """Through the Pi's address: lookups through 127.0.0.1 skip blocking."""

@@ -59,6 +59,8 @@ One settings file, [`pinest.toml`](pinest/pinest.example.toml), decides everythi
 | `sudo pinest apply` | Applies the settings file after you've edited it. Safe to run again |
 | `sudo pinest update` | Installs the newest release, and goes back if that doesn't work. The dashboard says when there is one, and has a button for it |
 | `pinest apps` | Lists the apps you have, and the ones you can install |
+| `sudo pinest backup` | Makes one file with your settings, your password and Pi-hole's settings |
+| `sudo pinest restore FILE` | Puts a backup back, on this Pi or a new one |
 | `sudo pinest undo` | Puts back what it changed. Pi-hole and other programs stay installed |
 | `sudo pinest uninstall` | Removes ThePiNest and what it installed. What was there before stays |
 | `sudo pinest password admin` | Sets a new password for the dashboard and Pi-hole |

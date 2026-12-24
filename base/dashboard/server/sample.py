@@ -4,7 +4,7 @@
     python sample.py            then npm run dev in ../../web
 
 The password is "sample-password". Open http://localhost:5174/sample/<scenario> to change what the page shows:
-fine, home-down, unanswering, gave-up, starting, hot, problems, warnings, updates, no-pihole, pihole-setup, no-history,
+fine, home-down, unanswering, gave-up, starting, hot, problems, warnings, no-internet, no-encrypted-dns, no-lookups, updates, no-pihole, pihole-setup, no-history,
 new-version (the update works), bad-version (it goes back), updating, updated, update-failed, update-interrupted,
 wont-start (restarts fail), lost (stops answering) and signed-out (ends every session).
 """
@@ -34,7 +34,8 @@ What went wrong: It's installed, but this doesn't answer yet: the home page's li
 Look at: sudo journalctl -b -n 50 -u pinest-home -u pinest-dashboard -u pinest-watchdog -u caddy
 Try again later: sudo pinest update"""
 PASSWORD = "sample-password"
-SCENARIOS = {"fine", "home-down", "unanswering", "gave-up", "starting", "hot", "problems", "warnings", "updates", "no-pihole",
+NO_NAMES = {"no-internet": "internet", "no-encrypted-dns": "encryptedDns", "no-lookups": "lookups"}
+SCENARIOS = {"fine", "home-down", "unanswering", "gave-up", "starting", "hot", "problems", "warnings", *NO_NAMES, "updates", "no-pihole",
              "pihole-setup", "no-history", "new-version", "bad-version", "updating", "updated", "update-failed", "update-interrupted", "wont-start", "lost", "signed-out"}
 HOME_CRASH = """14:25:51 GET /api/services 200
 14:26:01 GET /api/services 200
@@ -97,6 +98,12 @@ class SampleSystem:
 
     def wifi_signal(self):
         return -84.0 if self.scenario == "warnings" else -64.0
+
+    def finds_names(self):
+        return self.scenario not in NO_NAMES
+
+    def why_no_names(self, providers, encrypted):
+        return NO_NAMES[self.scenario]
 
     def updates_waiting(self):
         return 12 if self.scenario == "updates" else 0
@@ -268,7 +275,10 @@ class SampleHandler(server.Handler):
             dash.updating = Updates(dash.system)
             dash.updating.ask()
             save_watchdog(dash, name == "gave-up")
+            dash.no_names, dash.names_missed = None, 0
             dash.look()
+            for _ in range(server.NAMES_MISSES if name in NO_NAMES else 1):
+                dash.look_at_names()
             dash.look()
         self.send_response(302)
         self.send_header("Location", "/dashboard")

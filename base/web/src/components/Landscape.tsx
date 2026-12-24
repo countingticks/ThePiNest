@@ -184,7 +184,10 @@ export function Overview({ title, under, above, big, ...rest }: {
       sky={
         <div
           aria-live="polite"
-          className="column relative z-2 flex flex-1 flex-col justify-center pt-2 pb-21 min-[761px]:max-[1087px]:pb-44 phone:justify-start phone:pt-1 phone:pb-[158px]"
+          className={cn(
+            "column relative z-2 flex flex-1 flex-col justify-center pt-2 pb-21 min-[761px]:max-[1087px]:pb-44 phone:justify-start phone:pt-1 phone:pb-[158px]",
+            rest.scene.sun === "hot" && "phone:pb-[174px]", // its rays reach higher
+          )}
         >
           <div className="max-w-[540px]">
             {above}

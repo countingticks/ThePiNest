@@ -52,10 +52,15 @@ ORIGINS = set(os.environ.get("DASHBOARD_ORIGINS", "http://home.internal").split(
 CONFIG_DIR = Path(os.environ.get("DASHBOARD_CONFIG", "/etc/pinest/dashboard"))
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/pinest-dashboard"))
 SERVICES_FILE = Path(os.environ.get("DASHBOARD_SERVICES", "/etc/pinest/generated/dashboard.json"))
+PROVIDERS = os.environ.get("DASHBOARD_PROVIDERS", "").split()      # the addresses that answer the lookups
+ENCRYPTED = os.environ.get("DASHBOARD_ENCRYPTED", "yes") == "yes"
 PIHOLE_URL = os.environ.get("DASHBOARD_PIHOLE", "http://127.0.0.1:8081")
 
 EVERY = 5                 # seconds between looks at the Pi and its services
 UPDATES_EVERY = 3600      # seconds between counts of waiting updates
+NAMES_EVERY = 60          # seconds between lookups of a name on the internet...
+NAMES_AGAIN = 10          # ...and after one that failed
+NAMES_MISSES = 3          # failed lookups in a row before it's a problem
 RESTART_TIMEOUT = 60      # seconds a service gets to answer again after a restart
 GOING_AWAY_AFTER = 0.7    # seconds, so the answer reaches the browser before the connection drops
 COOKIE = "pinest_session"
@@ -67,9 +72,9 @@ PAUSE_MINUTES = {0, 5, 30, 60}
 
 # ── Warnings ──────────────────────────────────────────────────────────────
 
-def find_alerts(readings, cpu_minutes, power, fan_stopped, wifi):
-    """Everything over a limit, problems before warnings."""
-    alerts = []
+def find_alerts(readings, cpu_minutes, power, fan_stopped, wifi, no_names=None):
+    """Everything over a limit, problems before warnings. no_names is why names on the internet can't be found, which everyone at home notices."""
+    alerts = [{"id": no_names, "level": "problem", "value": None}] if no_names else []
 
     def over(kind, value, shown=None):
         if value is None:
@@ -131,6 +136,8 @@ class Dashboard:
         self.readings = None
         self.read_at = 0.0
         self.alerts = []
+        self.no_names = None         # why names on the internet can't be found, or None when they can
+        self.names_missed = 0
         self.minute = []
         self.cpu_minutes = deque(maxlen=LIMITS["cpu"]["minutes"])
         self.minute_at = time.monotonic()
@@ -180,7 +187,7 @@ class Dashboard:
         if time.monotonic() - self.minute_at >= 60:
             self._end_minute()
         alerts = find_alerts(readings, self.cpu_minutes, self.system.power(),
-                             self.system.fan_stopped(), self.system.wifi_signal())
+                             self.system.fan_stopped(), self.system.wifi_signal(), self.no_names)
         self.restart_needed = self.system.restart_needed()
         with self.lock:
             self.readings, self.alerts, self.read_at = readings, alerts, time.monotonic()
@@ -216,6 +223,34 @@ class Dashboard:
                     self.restart_failed.discard(sid)
                 self.states[sid] = {"state": state, "since": since}
 
+    def look_at_names(self):
+        """The services can all run while nobody at home gets an answer, for example when the provider blocks encrypted DNS. This only
+        says so: restarting doesn't help, and going on without encryption is for the owner to decide."""
+        with self.lock:
+            down = any(self.states.get(sid, {}).get("state", "running") != "running" or sid in self.busy for sid in ("pihole", "unbound"))
+        if down:      # the page says that already
+            self.no_names, self.names_missed = None, 0
+        elif self.system.finds_names():
+            if self.no_names:
+                print("names on the internet are found again", flush=True)
+            self.no_names, self.names_missed = None, 0
+        else:
+            self.names_missed += 1
+            if self.names_missed >= NAMES_MISSES:
+                why = self.system.why_no_names(PROVIDERS, ENCRYPTED)
+                if why != self.no_names:
+                    print("names on the internet can't be found:", why, flush=True)
+                self.no_names = why
+
+    def run_names(self):
+        while True:
+            try:
+                self.look_at_names()
+            except Exception as exc:
+                print("looking up a name failed:", repr(exc), flush=True)
+            if self.stop.wait(NAMES_AGAIN if self.names_missed else NAMES_EVERY):
+                return
+
     def run(self):
         while not self.stop.wait(EVERY):
             try:
@@ -249,7 +284,7 @@ class Dashboard:
             self.look()
         except Exception as exc:
             print("first look failed:", repr(exc), flush=True)
-        for target in (self.run, self.run_pihole, self.run_updates, self.run_releases):
+        for target in (self.run, self.run_pihole, self.run_updates, self.run_releases, self.run_names):
             threading.Thread(target=target, daemon=True).start()
 
     def close(self):

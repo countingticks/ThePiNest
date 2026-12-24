@@ -167,6 +167,31 @@ class Api(ApiCase):
         self.assertEqual(wrong("1.2.3.4, 192.168.0.9")[0], 429)
         self.assertEqual(wrong("192.168.0.10")[0], 401)
 
+    def test_names_that_are_not_found(self):
+        alerts = lambda: (self.dash.look(), [a["id"] for a in self.call("GET", "/api/status")[1]["alerts"]])[1]
+        system = self.dash.system
+        system.scenario = "no-encrypted-dns"
+        for _ in range(server.NAMES_MISSES - 1):
+            self.dash.look_at_names()
+        self.assertEqual(alerts(), [], "a few lost answers aren't a problem yet")
+        self.dash.look_at_names()
+        self.assertEqual(alerts(), ["encryptedDns"])
+        system.scenario = "no-internet"      # the reason can change
+        self.dash.look_at_names()
+        self.assertEqual(alerts(), ["internet"])
+        system.states["unbound.service"] = "failed"
+        self.dash.look()
+        self.dash.look_at_names()
+        self.assertEqual(alerts(), [], "the page already says what's down")
+        system.states.clear()
+        self.dash.look()
+        for _ in range(server.NAMES_MISSES):
+            self.dash.look_at_names()
+        self.assertEqual(alerts(), ["internet"])
+        system.scenario = "fine"
+        self.dash.look_at_names()
+        self.assertEqual(alerts(), [], "one answer is enough")
+
     def test_restart_works(self):
         self.sign_in()
         self.dash.system.set("home-down")
@@ -468,6 +493,35 @@ class Checks(unittest.TestCase):
             threading.Thread(target=reply, daemon=True).start()
             self.assertTrue(pi.Pi.answers(None, url, 2))
 
+    def test_names_on_the_internet(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(("127.0.0.1", 0))
+            asked, codes = [], [0, 3, 2, 5]      # fine, no such name, no answer from the internet, refused
+
+            def reply():
+                for code in codes:
+                    data, who = s.recvfrom(512)
+                    asked.append(data[12:])
+                    s.sendto(data[:3] + bytes([0x80 | code]) + data[4:], who)
+            threading.Thread(target=reply, daemon=True).start()
+            finds = lambda timeout=2: pi.Pi.finds_names(None, "127.0.0.1", s.getsockname()[1], timeout)
+            self.assertEqual([finds() for _ in codes], [True, True, False, False])
+            self.assertFalse(finds(0.2), "silent")
+        self.assertEqual(len(set(asked)), 4, "never the same name, or a memory could answer")
+        self.assertTrue(all(a.endswith(b"\x07example\x03com\0\0\x01\0\x01") for a in asked))
+
+    def test_why_names_are_not_found(self):
+        def why(*open_ports, encrypted=True, providers=("192.0.2.1", "192.0.2.2")):
+            with mock.patch("pi.accepts", lambda address, port, timeout: address == "192.0.2.2" and port in open_ports):
+                return pi.Pi.why_no_names(None, providers, encrypted)
+        self.assertEqual(why(), "internet")
+        self.assertEqual(why(443), "encryptedDns")
+        self.assertEqual(why(443, 853), "lookups")
+        self.assertEqual(why(853), "lookups")
+        self.assertEqual(why(443, encrypted=False), "lookups")
+        self.assertEqual(why(encrypted=False), "internet")
+        self.assertEqual(why(providers=()), "lookups")
+
 
 class AuthTest(unittest.TestCase):
     def setUp(self):
@@ -607,6 +661,8 @@ class Parsing(unittest.TestCase):
         self.assertEqual(find(cpu=[95] * 5), [("cpu", "warning")])
         self.assertEqual(find(power=pi.parse_throttled("throttled=0x50000")), [("lowVoltage", "warning"), ("slowed", "warning")])
         self.assertEqual(find(fan=True, wifi=-81), [("fan", "warning"), ("wifi", "warning")])
+        alerts = server.find_alerts({**fine, "temp": 85}, (), None, False, None, "internet")
+        self.assertEqual([a["id"] for a in alerts], ["internet", "temp"], "what everyone notices comes first")
 
 
 class HistoryTest(unittest.TestCase):

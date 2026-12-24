@@ -14,7 +14,8 @@ export type Service = {
   gaveUp: boolean;
 };
 
-export type AlertId = "temp" | "cpu" | "memory" | "disk" | "lowVoltage" | "slowed" | "fan" | "wifi";
+/** The first three: names on the internet can’t be found, and why. */
+export type AlertId = "internet" | "encryptedDns" | "lookups" | "temp" | "cpu" | "memory" | "disk" | "lowVoltage" | "slowed" | "fan" | "wifi";
 export type Alert = { id: AlertId; level: "problem" | "warning"; value: number | null };
 
 export type Readings = {

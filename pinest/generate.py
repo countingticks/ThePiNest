@@ -38,6 +38,9 @@ def generate(settings, parts):
         DASHBOARD_SERVICES=f"{GENERATED}/dashboard.json",
         DASHBOARD_ORIGINS=f"http://{settings.domain}",
         DASHBOARD_CONFIG=PASSWORDS,
+        # To say why, when names on the internet can't be found.
+        DASHBOARD_PROVIDERS=" ".join(address for name in settings.providers for address in PROVIDERS[name][0]),
+        DASHBOARD_ENCRYPTED="yes" if settings.encrypted else "no",
         WATCHDOG_STATE="/run/pinest-watchdog/state.json")
     if any({"door", "bar"} & set(p.get("web", {})) for p in parts):
         files[f"{GENERATED}/bar.js"] = bar(settings.domain, settings.dashboard)

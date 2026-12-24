@@ -106,6 +106,8 @@ When a release doesn't work somewhere, the version before it comes back and appl
 - Pi-hole's own files and pages are never changed, so it can be updated at any time. Use its command and its API, and accept only the answers we know.
 - `blocklists` go through Pi-hole's API. Only lists that `pinest` added are ever removed, and someone's own Pi-hole doesn't get the default one.
 - Change Pi-hole's settings only through `write_pihole`, which stops Pi-hole meanwhile. Otherwise a restart can hang for a minute.
+- The watchdog asks DNS only for `localhost`, because a restart can't bring the internet back. The dashboard looks up real names too, and only warns: going on without
+  encryption is for the owner to decide.
 - `doctor` never changes anything, and its report can be shared: no passwords, MAC addresses or names someone looked up.
 - An update downloads, checks and tries the new version before it touches the installed one. The new version then applies the settings itself. If that fails,
   the version that ran before puts itself back. `tests/test_update.py` cuts an update off at every change it makes, and each time the same command has to finish it.

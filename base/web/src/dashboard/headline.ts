@@ -4,7 +4,8 @@ import type { Alert, Offline, Readings, Service, Status } from "@/dashboard/type
 
 /** `link` is what the line under the title ends with. */
 export type Headline = { title: string; under?: string; link?: "sign-in" | "update" };
-type Problem = Headline & { also: string };
+/** `also` is for when something else is worse. `advice` says that the line under it stays when there’s more, because it’s how to solve it. */
+type Problem = Headline & { also: string; advice?: boolean };
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -25,6 +26,27 @@ function describe(alert: Alert, readings: Readings): Problem {
   const now = alert.level === "problem";
   const temp = `${Math.round(alert.value ?? readings.temp ?? 0)} °C`;
   switch (alert.id) {
+    case "internet":
+      return {
+        title: "The Pi can’t reach the internet",
+        under: "If other devices can’t either, restart the router.",
+        also: "The Pi also can’t reach the internet.",
+        advice: true,
+      };
+    case "encryptedDns":
+      return {
+        title: "Websites may not open",
+        under: "The internet provider or the router blocks encrypted DNS. To go on without it, run “sudo pinest setup” on the Pi.",
+        also: "Websites may also not open, because encrypted DNS is blocked.",
+        advice: true,
+      };
+    case "lookups":
+      return {
+        title: "Websites may not open",
+        under: "The Pi gets no answers when it looks up their addresses. To find out why, run “pinest doctor” on the Pi.",
+        also: "Websites may also not open, because the Pi can’t look up their addresses.",
+        advice: true,
+      };
     case "temp":
       return {
         title: "The Pi is running hot",
@@ -118,7 +140,7 @@ export function headline(status: Status | null, offline: Offline): Headline | nu
     const { paused, pausedUntil } = status.pihole;
     return { title: "Everything is running", under: paused ? `Ad blocking is paused${pausedUntil ? " for a few minutes" : ""}.` : undefined };
   }
-  return rest.length ? { title: worst.title, under: also(rest) } : { title: worst.title, under: worst.under, link: worst.link };
+  return rest.length ? { title: worst.title, under: worst.advice ? `${worst.under} ${also(rest)}` : also(rest) } : { title: worst.title, under: worst.under, link: worst.link };
 }
 
 /** The same in the drawing. */

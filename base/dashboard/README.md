@@ -89,6 +89,8 @@ before comes back. [What that covers](../../docs/install.md#later). Its log: `su
 
 ## Good to know
 
+- Names on the internet: once a minute the dashboard looks up a random one through Pi-hole, because all services can run while no website opens. After 3 failed
+  lookups in a row the page says so, and why. It never changes anything by itself. `NAMES_EVERY` and the lines below it in `server/server.py` say how often.
 - Warning limits: `LIMITS` at the top of `server/server.py`. They're the same for everyone for now.
 - Sessions end after 30 minutes without a click, key or scroll. Five wrong passwords lock sign-in for that device for 5 minutes.
 - "Updates waiting" counts from the package lists on the Pi, so it's as fresh as the last `sudo apt update`.

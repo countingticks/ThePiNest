@@ -17,6 +17,7 @@ import updates
 
 UPDATE_UNIT = "pinest-update.service"
 CHECK_TIMEOUT = 3.0  # seconds before a service counts as not answering
+NAMES_TIMEOUT = 8.0  # longer, because a lookup goes all the way to the internet
 
 
 def _read(path):
@@ -105,15 +106,25 @@ def newer_kernel(running, installed):
     return any(v > version and f == flavour for v, f in map(split, installed))
 
 
-def dns_answers(host, port, timeout):
-    """Ask for localhost's address. Any reply to this question counts, whatever it says."""
+def ask_dns(name, host, port, timeout):
+    """Ask for a name's address. Returns the code of the reply (0 is fine, 3 is no such name), or None when it isn't one to this question."""
     query_id = os.urandom(2)
-    question = query_id + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + b"\x09localhost\x00" + b"\x00\x01\x00\x01"
+    labels = b"".join(bytes([len(label)]) + label.encode("ascii") for label in name.split("."))
+    question = query_id + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + labels + b"\x00\x00\x01\x00\x01"
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.settimeout(timeout)
         s.connect((host, port))
         s.send(question)
-        return s.recv(512)[:2] == query_id
+        reply = s.recv(512)
+        return reply[3] & 15 if len(reply) >= 12 and reply[:2] == query_id else None
+
+
+def accepts(address, port, timeout):
+    try:
+        socket.create_connection((address, port), timeout=timeout).close()
+        return True
+    except OSError:
+        return False
 
 
 # ── The real Pi ───────────────────────────────────────────────────────────
@@ -227,7 +238,7 @@ class Pi:
             if target.scheme == "unix":
                 return (ask_door(target.path, timeout) or 500) < 500
             if target.scheme == "dns":
-                return dns_answers(target.hostname, target.port, timeout)
+                return ask_dns("localhost", target.hostname, target.port, timeout) is not None
             urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "dashboard"}),
                                    timeout=timeout).close()
             return True
@@ -236,6 +247,26 @@ class Pi:
             return exc.code < 500
         except (OSError, ValueError, http.client.HTTPException):
             return False
+
+    def finds_names(self, host="127.0.0.1", port=53, timeout=NAMES_TIMEOUT):
+        """Does Pi-hole get answers from the internet? Nobody has asked for a random name before, so no answer comes from a memory.
+        Lookups from the Pi itself aren't in Pi-hole's numbers."""
+        try:
+            return ask_dns(f"t{os.urandom(6).hex()}.example.com", host, port, timeout) in (0, 3)
+        except OSError:
+            return False
+
+    def why_no_names(self, providers, encrypted):
+        """The id of the warning. providers are the addresses that the lookups go to."""
+        def any_accepts(port):
+            return any(accepts(address, port, CHECK_TIMEOUT) for address in providers)
+        if not providers:
+            return "lookups"
+        if encrypted and any_accepts(853):
+            return "lookups"
+        if not any_accepts(443):
+            return "internet"
+        return "encryptedDns" if encrypted else "lookups"
 
     def logs(self, unit):
         """The last 100 lines, or None if the journal can't be read."""

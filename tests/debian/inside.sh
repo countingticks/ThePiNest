@@ -255,7 +255,20 @@ ok "it's finished" is "$(updating)" False
 works "after that"
 rm -r /etc/systemd/system/pinest-update.service.d
 
-else      # killed halfway
+else      # the way to the internet is interrupted, and then an update that's killed halfway
+warns() { for _ in {1..100}; do [ "$(curl -s --max-time 10 --resolve "$domain:80:127.0.0.1" "http://$domain/api/dashboard/status" |
+  python3 -c 'import json,sys; print(*[a["id"] for a in json.load(sys.stdin)["alerts"] if a["id"] in ("internet", "encryptedDns", "lookups")])')" = "$1" ] && return; sleep 1; done; return 1; }
+runs() { for unit in unbound pihole-FTL; do [ "$(systemctl show -p MainPID --value $unit)" != 0 ] && systemctl show -p MainPID --value $unit; done; }
+before="$(runs)"
+ok "the dashboard has nothing to say about lookups" warns ""
+ip rule add dport 853 prio 10 prohibit
+systemctl restart pinest-dashboard      # it looks right away then, instead of within a minute
+ok "it notices that encrypted DNS is blocked" warns encryptedDns
+ip rule add dport 443 prio 11 prohibit
+ok "and that there's no internet at all" warns internet
+ip rule del prio 10; ip rule del prio 11
+ok "the warning goes away by itself" warns ""
+ok "nothing was restarted because of it" is "$(runs)" "$before"
 make_release 99.0.1 "time.sleep(20)"
 pinest update --any-machine > out.txt 2>&1 & update=$!
 halfway 99.0.1

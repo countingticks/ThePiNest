@@ -78,6 +78,12 @@ class GenerateTest(unittest.TestCase):
             self.assertIn(f"redir http://nest.example.com/{name}\n", old)
             self.assertNotRegex(old, "permanent|301|308")      # going back to an older version has to work
 
+    def test_the_dashboard_knows_who_answers_lookups(self):
+        env = lambda **changes: files(replace(OTHER, **changes))["/etc/pinest/generated/dashboard.env"]
+        self.assertIn("DASHBOARD_PROVIDERS=9.9.9.10 149.112.112.10\nDASHBOARD_ENCRYPTED=yes\n", env(providers=("quad9",), encrypted=True))
+        self.assertIn("DASHBOARD_PROVIDERS=1.1.1.1 1.0.0.1 9.9.9.10 149.112.112.10\nDASHBOARD_ENCRYPTED=no\n",
+                      env(providers=("cloudflare", "quad9"), encrypted=False))
+
     def test_every_page_is_known_to_caddy(self):
         """Without the dashboard, its pages lead to the home page. The list in the page and the one here have to be the same."""
         paths = set(re.findall(r'^export const [A-Z_]+ = "(/[a-z-]+)/?', (ROOT / "base/web/src/nav.tsx").read_text(encoding="utf-8"), re.M))
